@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class CreateAdsenseZonesTable extends Migration
 {
@@ -16,8 +16,8 @@ class CreateAdsenseZonesTable extends Migration
         Schema::create('adsense_zones', function (Blueprint $table) {
             $table->increments('id');
             $table->timestamps();
-			$table->string('name');
-			$table->string('adsense_id');
+            $table->string('name');
+            $table->string('adsense_id');
         });
     }
 

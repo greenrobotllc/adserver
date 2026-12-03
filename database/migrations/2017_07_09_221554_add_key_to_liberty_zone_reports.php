@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class AddKeyToLibertyZoneReports extends Migration
 {
@@ -15,7 +15,7 @@ class AddKeyToLibertyZoneReports extends Migration
     {
         Schema::table('liberty_zone_reports', function (Blueprint $table) {
             //
-            $table->unique(array('adunit_id', 'date'));
+            $table->unique(['adunit_id', 'date']);
         });
     }
 

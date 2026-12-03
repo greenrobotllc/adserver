@@ -1,16 +1,10 @@
-
 <?php
-use Illuminate\Foundation\Inspiring;
-/*
-|--------------------------------------------------------------------------
-| Console Routes
-|--------------------------------------------------------------------------
-|
-| This file is where you may define all of your Closure based console
-| commands. Each Closure is bound to a command instance allowing a
-| simple approach to interacting with each command's IO methods.
-|
-*/
-Artisan::command('inspiretest', function () {
-    $this->comment(Inspiring::quote());
-})->describe('Display an inspiring quote');
+
+use App\Models\RewardedImpression;
+use Illuminate\Support\Facades\Schedule;
+
+// Requires the scheduler cron entry: * * * * * php artisan schedule:run
+Schedule::command('adserver:refresh-reports')->hourly()->withoutOverlapping();
+Schedule::command('adserver:sync-rewarded')->hourlyAt(20)->withoutOverlapping();
+// House-ad impressions older than a month are only needed as aggregated stats.
+Schedule::command('model:prune', ['--model' => [RewardedImpression::class]])->daily();

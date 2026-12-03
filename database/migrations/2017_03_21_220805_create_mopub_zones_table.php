@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class CreateMopubZonesTable extends Migration
 {
@@ -17,10 +17,10 @@ class CreateMopubZonesTable extends Migration
         Schema::create('mopub_zones', function (Blueprint $table) {
             $table->increments('id');
             $table->timestamps();
-			$table->string('name');
-			$table->string('unit_id');
-			$table->string('app');
-			$table->string('platform');
+            $table->string('name');
+            $table->string('unit_id');
+            $table->string('app');
+            $table->string('platform');
         });
     }
 
@@ -32,7 +32,7 @@ class CreateMopubZonesTable extends Migration
     public function down()
     {
         Schema::dropIfExists('mopub_zones');
-		
+
         //
     }
 }

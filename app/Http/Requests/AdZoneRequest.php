@@ -2,30 +2,27 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Requests\Request;
+use App\Enums\Platform;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
-class AdZoneRequest extends Request
+class AdZoneRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     *
-     * @return bool
-     */
-    public function authorize()
+    public function authorize(): bool
     {
-        return true;
+        return $this->user() !== null;
     }
 
     /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array
+     * @return array<string, mixed>
      */
-    public function rules()
+    public function rules(): array
     {
         return [
-            'id'=>'',
-            'name'=>'min:3|max:50|required'
+            'name' => ['required', 'string', 'min:3', 'max:50'],
+            'platform' => ['required', Rule::enum(Platform::class)],
+            'width' => ['required', 'integer', 'min:1', 'max:4000'],
+            'height' => ['required', 'integer', 'min:1', 'max:4000'],
         ];
     }
 }

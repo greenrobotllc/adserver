@@ -2,127 +2,56 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Reporting\GoogleClientFactory;
+use App\Services\Settings;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
-use App\Http\Requests;
-use App\Http\Requests\GoogleApiConsoleRequest;
-
-use App\Http\Controllers\Controller;
-use Exception;
-
+/**
+ * Google OAuth client secrets (the JSON downloaded from the Google Cloud
+ * console). Stored encrypted in the database; the secret is never shown.
+ */
 class GoogleApiConsoleController extends Controller
 {
-
-    private $filename = '../config/google_client_secrets.json';
-
-
-    public function __construct()
+    public function edit(Settings $settings, GoogleClientFactory $google): View
     {
-        $this->middleware('auth');
-        //$this->beforeFilter(function(){
-        //    if (!\Auth::check())
-        // {
-        //    if (\Request::ajax())
-        //     {
-        //         abort(403, 'Unauthorized action.');
-        //     }
-        //     return \Redirect::to('login');
-        // }
-        //});
+        $secrets = $settings->array(Settings::GOOGLE_CLIENT_SECRETS);
+        $client = $secrets['web'] ?? $secrets['installed'] ?? [];
 
+        return view('settings.google', [
+            'clientId' => $client['client_id'] ?? null,
+            'redirectUri' => $google->redirectUri(),
+            'legacyFileExists' => is_file(config_path('google_client_secrets.json')),
+        ]);
     }
 
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function update(Request $request, Settings $settings): RedirectResponse
     {
-        
-        try{
-            $file = file_get_contents($this->filename);
-        }catch(Exception $e)
-        {
-            $myfile = fopen($this->filename, "w");
-            fclose($myfile);
-            $file = "";
+        $request->validate(['data' => ['required', 'string', 'max:20000', 'json']]);
+
+        $json = json_decode($request->input('data'), true);
+        $client = is_array($json) ? ($json['web'] ?? $json['installed'] ?? null) : null;
+
+        if (! is_array($client)
+            || ! is_string($client['client_id'] ?? null)
+            || ! is_string($client['client_secret'] ?? null)) {
+            throw ValidationException::withMessages([
+                'data' => 'Expected an OAuth client JSON with a "web" (or "installed") object containing client_id and client_secret.',
+            ]);
         }
-        // $file = "";
-        return view('googleapiconsole.index', ['page'=>'googleapiconsole','content'=>$file]);
+
+        $settings->put(Settings::GOOGLE_CLIENT_SECRETS, $json);
+
+        return redirect()->route('google.console.edit')->with('status', 'Google OAuth client saved.');
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
+    public function destroy(Settings $settings, GoogleClientFactory $google): RedirectResponse
     {
-        //
-    }
+        $settings->forget(Settings::GOOGLE_CLIENT_SECRETS);
+        $google->forgetToken();
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(GoogleApiConsoleRequest $request)
-    {
-        try{
-            $myfile = fopen($this->filename, "w");
-            fwrite($myfile, $request->data);
-            fclose($myfile);
-        }catch (Exception $e)
-        {
-            echo $e->getMessage();
-        }
-        return \Redirect::to('googleapiconsole');
-    }
-
-    /**
-     * Display the specified resource.
-     *
-     * @param  int $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
-    {
-        //
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  int $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit($id)
-    {
-        //
-    }
-
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request $request
-     * @param  int                      $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, $id)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
-    {
-        //
+        return redirect()->route('google.console.edit')->with('status', 'Google OAuth client removed.');
     }
 }

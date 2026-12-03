@@ -1,0 +1,36 @@
+@import 'bootstrap/dist/css/bootstrap.min.css';
+
+.sidebar {
+    min-height: 100vh;
+}
+
+.sidebar .nav-link {
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.sidebar .nav-link.active,
+.sidebar .nav-link:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.ad-preview-frame {
+    width: 100%;
+    min-height: 320px;
+    border: 1px solid var(--bs-border-color);
+}
+
+.chart-box {
+    position: relative;
+    height: 300px;
+}
+
+pre.embed-code {
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+textarea.code {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.85rem;
+}
