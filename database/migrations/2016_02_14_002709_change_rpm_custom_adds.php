@@ -1,6 +1,5 @@
 <?php
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
 
 class ChangeRpmCustomAdds extends Migration
@@ -13,7 +12,7 @@ class ChangeRpmCustomAdds extends Migration
     public function up()
     {
         Schema::table('custom_adds', function ($table) {
-            $table->decimal('rpm', 5,3)->change();
+            $table->decimal('rpm', 5, 3)->change();
         });
     }
 

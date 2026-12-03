@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class CreateLibertyZoneReportsTable extends Migration
 {
@@ -20,10 +20,10 @@ class CreateLibertyZoneReportsTable extends Migration
             $table->string('adunit_name');
             $table->string('app');
             $table->string('platform');
-            $table->decimal('revenue', 10,3);
-            $table->decimal('rpm', 10,3);
+            $table->decimal('revenue', 10, 3);
+            $table->decimal('rpm', 10, 3);
             $table->date('date');
-    
+
         });
     }
 

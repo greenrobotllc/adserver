@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class CreateZoneReportsTable extends Migration
 {
@@ -16,13 +16,12 @@ class CreateZoneReportsTable extends Migration
         Schema::create('zone_reports', function (Blueprint $table) {
             $table->increments('id');
             $table->timestamps();
-			$table->string('adunit_id');
-			$table->string('adunit_name');
-            $table->decimal('revenue', 10,3);
-            $table->decimal('rpm', 10,3);
+            $table->string('adunit_id');
+            $table->string('adunit_name');
+            $table->decimal('revenue', 10, 3);
+            $table->decimal('rpm', 10, 3);
             $table->date('date');
-			
-			
+
         });
     }
 

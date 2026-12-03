@@ -1,7 +1,7 @@
 <?php
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 
 class UpdateAdProviderConfigSize extends Migration
 {
@@ -13,7 +13,7 @@ class UpdateAdProviderConfigSize extends Migration
     public function up()
     {
         Schema::table('adprovider', function (Blueprint $table) {
-                $table->text('config')->change();
+            $table->text('config')->change();
 
         });
     }

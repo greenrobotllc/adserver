@@ -1,7 +1,7 @@
 <?php
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 
 class CreateGeographicReportsTable extends Migration
 {
@@ -16,8 +16,8 @@ class CreateGeographicReportsTable extends Migration
             $table->increments('id');
             $table->date('date');
             $table->string('country');
-            $table->decimal('impressions', 10,3);
-            $table->decimal('cost', 10,3);
+            $table->decimal('impressions', 10, 3);
+            $table->decimal('cost', 10, 3);
             $table->string('type');
             $table->timestamps();
         });

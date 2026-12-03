@@ -1,7 +1,7 @@
 <?php
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 
 class CreateIncomeReportsTable extends Migration
 {
@@ -15,7 +15,7 @@ class CreateIncomeReportsTable extends Migration
         Schema::create('income_reports', function (Blueprint $table) {
             $table->increments('id');
             $table->string('type');
-            $table->decimal('income', 10,3);
+            $table->decimal('income', 10, 3);
             $table->date('date');
             $table->timestamps();
         });

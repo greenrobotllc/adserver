@@ -1,7 +1,7 @@
 <?php
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 
 class CreateAdZoneMappingsTable extends Migration
 {
@@ -16,7 +16,7 @@ class CreateAdZoneMappingsTable extends Migration
             $table->increments('id');
             $table->integer('adzone');
             $table->integer('add_id');
-            $table->decimal('weight', 5,3);
+            $table->decimal('weight', 5, 3);
             $table->string('type');
             $table->timestamps();
         });

@@ -1,6 +1,5 @@
 <?php
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
 
 class AddViewsToCustomAd extends Migration
@@ -12,8 +11,7 @@ class AddViewsToCustomAd extends Migration
      */
     public function up()
     {
-        Schema::table('custom_adds', function($table)
-        {
+        Schema::table('custom_adds', function ($table) {
             $table->integer('views')->after('adcode')->default(0);
         });
     }

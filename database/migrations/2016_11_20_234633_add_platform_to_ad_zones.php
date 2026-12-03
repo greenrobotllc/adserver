@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class AddPlatformToAdZones extends Migration
 {
@@ -16,7 +16,7 @@ class AddPlatformToAdZones extends Migration
         Schema::table('ad_zones', function (Blueprint $table) {
             //
             $table->integer('platform')->after('name')->default(0);
-			
+
         });
     }
 

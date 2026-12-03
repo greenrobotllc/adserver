@@ -1,7 +1,7 @@
 <?php
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 
 class CreateAdProvider extends Migration
 {
@@ -27,6 +27,6 @@ class CreateAdProvider extends Migration
      */
     public function down()
     {
-      Schema::drop('adprovider');
+        Schema::drop('adprovider');
     }
 }

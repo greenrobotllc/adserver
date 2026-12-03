@@ -1,109 +1,100 @@
 <?php
 
-use Illuminate\Http\Request;
+use App\Http\Controllers\Ads\AdsenseAdController;
+use App\Http\Controllers\Ads\CustomAdController;
+use App\Http\Controllers\Ads\LibertyAdController;
+use App\Http\Controllers\Ads\LsmAdController;
+use App\Http\Controllers\AdZoneController;
+use App\Http\Controllers\ApiTokenController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GoogleApiConsoleController;
+use App\Http\Controllers\GoogleOAuthController;
+use App\Http\Controllers\ProviderAccountController;
+use App\Http\Controllers\RefreshController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\Rewarded\LibertyConnectionController;
+use App\Http\Controllers\Rewarded\RewardedSourceController;
+use App\Http\Controllers\Rewarded\RewardedZoneController;
+use App\Http\Controllers\TimezoneController;
+use App\Http\Controllers\WeightController;
+use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Admin UI. Everything except login requires authentication.
+| Public ad serving lives in routes/serve.php.
+|--------------------------------------------------------------------------
+*/
 
-App::bind('Project', 'Project');
+Route::redirect('/', '/admin');
 
-Route::get('/', function () {
-  return view('welcome');
+Route::middleware('guest')->group(function () {
+    Route::get('login', [LoginController::class, 'create'])->name('login');
+    Route::post('login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
 });
 
+Route::middleware(['auth', 'timezone'])->group(function () {
+    Route::post('logout', [LoginController::class, 'destroy'])->name('logout');
 
-Route::group(['middleware' => 'timezone_check'], function () {
-	// AUTHENTICATION ONLY
-	Route::get('login', 'AdminController@showlogin');
-	Route::post('admin', 'AdminController@dologin');
-	Route::get('logout', 'AdminController@dologout');
-	Route::get('admin', 'AdminController@showhome');
-	Route::get('lsm-ad-config','AdminController@lsmAdConfig');
-	Route::get('adsense-ad-config','AdminController@adsenseAdConfig');
-	Route::get('lsm-ad-compare','AdminController@lsmAdCompare');
-	Route::get('adsense-ad-compare','AdminController@adsenseAdCompare');
+    Route::get('admin', DashboardController::class)->name('dashboard');
+    Route::put('accounts/{provider}', [ProviderAccountController::class, 'update'])
+        ->whereIn('provider', ProviderAccountController::PROVIDERS)
+        ->name('accounts.update');
 
-	 // Ad Zones
-	Route::get('adzone','AdzoneController@index');
-	Route::post('viewadzone','AdzoneController@showopt');
-	Route::put('adzone','AdzoneController@update');
-	Route::post('adzone','AdzoneController@store');
-	Route::post('showcode','AdzoneController@show');
+    // Ad zones
+    Route::resource('adzone', AdZoneController::class)
+        ->names('zones')
+        ->parameters(['adzone' => 'zone']);
 
-	// Other Ads
-	Route::get('otherads','CustomAddController@index');
-	Route::post('otherads','CustomAddController@store');
-	Route::post('viewadd','CustomAddController@show');
-	Route::post('editcustomadd','CustomAddController@editview');
-	Route::put('editcustomadd','CustomAddController@update');
-	Route::delete('deletecustomadd','CustomAddController@destroy');
+    // Provider ads (one resource per ProviderType)
+    $providers = [
+        'adsense' => AdsenseAdController::class,
+        'lsm' => LsmAdController::class,
+        'liberty' => LibertyAdController::class,
+        'otherads' => CustomAdController::class,
+    ];
+    $names = ['adsense' => 'ads.adsense', 'lsm' => 'ads.lsm', 'liberty' => 'ads.liberty', 'otherads' => 'ads.custom'];
 
-	 // Ad Settings
-	Route::get('api','ApiController@clientview');
-	Route::post('api','ApiController@verifyH');
+    foreach ($providers as $uri => $controller) {
+        Route::resource($uri, $controller)
+            ->names($names[$uri])
+            ->parameters([$uri => 'ad'])
+            ->except('create');
+        Route::get("{$uri}/{ad}/frame", [$controller, 'frame'])->whereNumber('ad')->name($names[$uri].'.frame');
+    }
 
-	 // Admin Controller
-	Route::get('refresh','AdminController@refresh');
-	Route::post('saveadsense','AdminController@saveAdsense');
-	Route::post('savelsm','AdminController@saveLSM');
-	Route::post('savemopub','AdminController@saveMopub');
-	Route::post('saveliberty','AdminController@saveLiberty');
-	Route::post('saveadsensecode','AdminController@updateAdsenseAdCode');
-	Route::post('savelsmcode','AdminController@updateLsmAdCode');
+    // Rewarded zones (waterfall of Liberty network, house ads, client SDK networks)
+    Route::resource('rewarded-zones', RewardedZoneController::class)->except(['create', 'show']);
+    Route::post('rewarded-zones/{rewarded_zone}/secret', [RewardedZoneController::class, 'rotateSecret'])->name('rewarded-zones.secret');
+    Route::post('rewarded-zones/{rewarded_zone}/sources', [RewardedSourceController::class, 'store'])->name('rewarded-sources.store');
+    Route::put('rewarded-zones/{rewarded_zone}/sources/{source}', [RewardedSourceController::class, 'update'])->name('rewarded-sources.update');
+    Route::delete('rewarded-zones/{rewarded_zone}/sources/{source}', [RewardedSourceController::class, 'destroy'])->name('rewarded-sources.destroy');
 
-	//Adsense
-	Route::get('adsense','AdsenseController@index');
-	Route::post('adsense','AdsenseController@store');
-	Route::delete('adsense',"AdsenseController@destroy");
-	Route::post('adsenseview',"AdsenseController@viewadd");
-	Route::post('adsenseeditview','AdsenseController@show');
-	Route::put('adsense','AdsenseController@edit');
+    Route::get('liberty-network', [LibertyConnectionController::class, 'edit'])->name('liberty-network.edit');
+    Route::put('liberty-network', [LibertyConnectionController::class, 'update'])->name('liberty-network.update');
+    Route::post('liberty-network/test', [LibertyConnectionController::class, 'test'])->name('liberty-network.test');
 
+    // Weights / provider reports
+    Route::post('weights/recalculate', [WeightController::class, 'store'])->name('weights.recalculate');
+    Route::get('refresh', [RefreshController::class, 'show'])->name('refresh.show'); // also the Google OAuth redirect URI
+    Route::post('refresh', [RefreshController::class, 'store'])->name('refresh.run');
+    Route::post('google/connect', [GoogleOAuthController::class, 'connect'])->name('google.connect');
+    Route::post('google/disconnect', [GoogleOAuthController::class, 'disconnect'])->name('google.disconnect');
 
-	//MoPub
-	Route::get('mopub','MoPubController@index');
-	Route::post('mopub','MoPubController@store');
-	Route::delete('mopub',"MoPubController@destroy");
-	Route::put('mopub','MoPubController@edit');
-	Route::post('mopubeditview','MoPubController@show');
+    Route::get('report', ReportController::class)->name('reports.index');
 
+    // Settings
+    Route::get('googleapiconsole', [GoogleApiConsoleController::class, 'edit'])->name('google.console.edit');
+    Route::put('googleapiconsole', [GoogleApiConsoleController::class, 'update'])->name('google.console.update');
+    Route::delete('googleapiconsole', [GoogleApiConsoleController::class, 'destroy'])->name('google.console.destroy');
 
-	//LSM
-	Route::get('lsm','LSMController@index');
-	Route::post('lsm','LSMController@store');
-	Route::delete('lsm',"LSMController@destroy");
-	Route::post('lsmview',"LSMController@viewadd");
-	Route::post('lsmeditview','LSMController@show');
-	Route::put('lsm','LSMController@edit');
-	Route::get('lsmview/{id}','LSMController@renderadd');
+    Route::get('timezone', [TimezoneController::class, 'edit'])->name('timezone.edit');
+    Route::put('timezone', [TimezoneController::class, 'update'])->name('timezone.update');
 
-	//liberty
-	Route::resource('liberty','LibertyController');
-	Route::post('libertyeditview','LibertyController@show');
+    Route::get('api-keys', [ApiTokenController::class, 'show'])->name('api-token.show');
+    Route::post('api-keys', [ApiTokenController::class, 'store'])->name('api-token.store');
+    Route::delete('api-keys', [ApiTokenController::class, 'destroy'])->name('api-token.destroy');
 
-
-	//Display Add
-	Route::get('getad/{id}',"DisplayAddController@index")->where('id', '[0-9]+');
-
-	//Display native mobile ad
-	Route::get('getadmobile/{id}',"DisplayAddController@indexmobile")->where('id', '[0-9]+');
-
-	//GoogleApiJSONEditor
-	Route::get('googleapiconsole','GoogleApiConsoleController@index');
-	Route::post('googleapiconsole','GoogleApiConsoleController@store');
-
-	//Report
-	Route::resource('report','ReportController');
-
-
-	//Help
-	Route::get('help','HelpController@index');
-
-	//Reset Login
-	Route::get('resetlogin','AdInfoController@deleteAccessToken');
-
-	//TimeZone
-	Route::resource('timezone','TimeZoneController');
-
-	// Weightage Calculator
-	Route::get('wrefresh','AdzoneController@WeightageCalculator');
-
+    Route::view('help', 'help')->name('help');
 });

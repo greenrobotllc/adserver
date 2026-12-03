@@ -1,7 +1,7 @@
 <?php
 
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 
 class CreateRpmReportsTable extends Migration
 {
@@ -15,7 +15,7 @@ class CreateRpmReportsTable extends Migration
         Schema::create('rpm_reports', function (Blueprint $table) {
             $table->increments('id');
             $table->string('type');
-            $table->decimal('rpm', 10,3);
+            $table->decimal('rpm', 10, 3);
             $table->integer('relation')->default(0);
             $table->date('date');
             $table->timestamps();

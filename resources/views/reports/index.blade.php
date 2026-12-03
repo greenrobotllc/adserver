@@ -1,152 +1,117 @@
-@include('top')
-<!-- AMMAP -->
-<link rel="stylesheet" href="{{asset('plugins/ammap/ammap.css')}}" type="text/css">
-<script src="{{asset('plugins/ammap/ammap.js')}}" type="text/javascript"></script>
-        <!-- map file should be included after ammap.js -->
-<script src="{{asset('plugins/ammap/worldLow.js')}}" type="text/javascript"></script>
-<script src="{{asset('plugins/ammap/black.js')}}" type="text/javascript"></script>
-<script type="text/javascript" src="{{asset('plugins/ammap/custom.js')}}"></script>
+@extends('layouts.app', ['title' => 'Reports'])
 
-      <!-- Content Wrapper. Contains page content -->
-      <div class="content-wrapper">
-        <!-- Content Header (Page header) -->
-        <section class="content-header">
-          <h1>
-            Reports
-            <small>Control panel</small>
-          </h1>
-          
-        </section>
+@php
+    $labels = ['adsense' => 'AdSense', 'lsm' => 'LifeStreet', 'liberty' => 'Liberty', 'other' => 'Custom'];
+@endphp
 
-        <!-- Main content -->
+@section('content')
+<script type="application/json" id="report-data">@json($chart)</script>
 
-
-
-
-        <section class="content">
-        <div class="box">
-        <div class="box-body">
-        <div class="row" style="padding-bottom: 10px">
-          <div class="col-md-12">
-            <div class="pull-right">
-            <div class="col-md-4"><button id="btn_today" data-name="onoffSwitch" class="ova activated ova--ujarak ova--border-thin ova--text-thick">Today</button></div>
-<div class="col-md-4 center hidden-xs hidden-sm">
-              <div class="onoffswitch">
-    <input type="checkbox" name="onoffswitch" class="onoffswitch-checkbox" id="myonoffswitch">
-    <label class="onoffswitch-label" for="myonoffswitch"></label>
-</div>
-</div>
-<div class="col-md-4">
-<button id="btn_yesterday" data-name="onoffSwitch" class="ova ova--ujarak ova--border-thin ova--text-thick">Yesterday</button>
-</div>
-            </div>
-          </div>
-
-        </div>
-        <div class="row">
-          <div class="col-md-12">
-            <div class="nav-tabs-custom">
-                <ul class="nav nav-tabs pull-right" style="display: none">
-                  <li><a href="#yest" data-toggle="tab">Yesterday</a></li>
-                  <li  class="active"><a href="#toda" data-toggle="tab">Today</a></li>
-                </ul>
-                <div class="tab-content">
-                  <div class="tab-pane active" id="toda">
-                      <!-- todays -->
-                     @include('reports.earnings')
-                     <!--rports end-->
-                     @include('reports.views')
-                     @include('reports.geographic')
-                  </div>
-                  <!-- /.tab-pane -->
-                  <div class="tab-pane" id="yest">
-                     <!-- yesterday -->
-                    @include('reports.yesterday.earnings')
-                    @include('reports.yesterday.views')
-                    @include('reports.yesterday.geographic')
-                  </div>
-                  <!-- /.tab-pane -->
-                  
+<div class="row g-3 mb-4">
+    @foreach (['today' => 'Today', 'yesterday' => 'Yesterday'] as $key => $heading)
+        @php($day = $days[$key])
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header">{{ $heading }}</div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-6">
+                            <div class="text-secondary small">Earnings</div>
+                            <div class="fs-4">${{ number_format($day['totalIncome'], 2) }}</div>
+                            <ul class="list-unstyled small mb-0">
+                                @foreach ($day['income'] as $type => $amount)
+                                    <li>{{ $labels[$type] ?? $type }}: ${{ number_format($amount, 2) }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-secondary small">Served ads</div>
+                            <div class="fs-4">{{ number_format($day['totalViews']) }}</div>
+                            <ul class="list-unstyled small mb-0">
+                                @foreach ($day['views'] as $type => $count)
+                                    <li>{{ $labels[$type] ?? $type }}: {{ number_format($count) }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    </div>
                 </div>
-                <!-- /.tab-content -->
             </div>
-          </div>
         </div>
-          <!-- nav-tabs-custom -->
-          <!-- Small boxes (Stat box) -->
-         
-         
-          <!-- report charts -->
-          @include('reports.incomechart')
-          @include('reports.rpm')          
-          @include('reports.adzoneviews')
-          @include('reports.addetails')
-          <!-- Main row -->
-          <div class="row"></div>
-
-          <div class="row">
-            <!-- Left col -->
-
-
-          </div><!-- /.row (main row) -->
-
-          </div>
+    @endforeach
 </div>
-        </section><!-- /.content -->
 
-      </div><!-- /.content-wrapper -->  
-<script type="text/javascript">
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <h2 class="h5">Income (last 8 days) &mdash; total ${{ number_format($weeklyIncome, 2) }}</h2>
+        <div class="chart-box"><canvas id="income-chart"></canvas></div>
+    </div>
+    <div class="col-lg-6">
+        <h2 class="h5">Served ads by provider (last 8 days)</h2>
+        <div class="chart-box"><canvas id="views-chart"></canvas></div>
+    </div>
+    <div class="col-12">
+        <h2 class="h5">RPM (last 8 days)</h2>
+        <div class="chart-box"><canvas id="rpm-chart"></canvas></div>
+    </div>
+</div>
 
-  function toggleSelf(param = false)
-  {
-        // $("div[data-name=today]").toggle();
-      if (!param)
-      {
-        if ($("button[id=btn_today]").hasClass('activated'))
-        {
-          param = "yesterday";
-        }else{
-          param = "today";
-        }
-      }else{
-        if (param == "yesterday" && $("button[id=btn_today]").hasClass('activated'))
-        {
-         $("input[name=onoffswitch]").click();
-        }else if (param == "today" && $("button[id=btn_yesterday]").hasClass('activated'))
-        {
-          $("input[name=onoffswitch]").click();
-        }
-      }
-      if (param == "today")
-      {
-        $('#btn_today').addClass('activated');
-        $('#btn_yesterday').removeClass('activated');
-        $('a[href=#toda]').click();
-      }else{
-        $('#btn_today').removeClass('activated');
-        $('#btn_yesterday').addClass('activated');
-        $('a[href=#yest]').click();
-      }
-      // $("div[data-name=yesterday]").toggle();
-  }
+<h2 class="h5">Ad zone views (today)</h2>
+<div class="table-responsive mb-4">
+    <table class="table table-sm">
+        <thead><tr><th>Zone ID</th><th>Name</th><th>Views</th></tr></thead>
+        <tbody>
+        @forelse ($zoneViews as $row)
+            <tr><td>{{ $row->adzone }}</td><td>{{ $row->zone?->name ?? '(deleted)' }}</td><td>{{ number_format($row->total) }}</td></tr>
+        @empty
+            <tr><td colspan="3" class="text-secondary">No views today.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
 
-  $("input[name=onoffswitch]").click(function(){
-    toggleSelf();
-  });
+<h2 class="h5">Ads (current weights and RPM)</h2>
+<div class="table-responsive mb-4">
+    <table class="table table-sm">
+        <thead><tr><th>Ad ID</th><th>Name</th><th>Type</th><th>Weight</th><th>RPM</th><th>Zone</th></tr></thead>
+        <tbody>
+        @forelse ($adDetails as $row)
+            <tr>
+                <td>{{ $row['id'] }}</td>
+                <td>{{ $row['name'] }}</td>
+                <td>{{ $row['type'] }}</td>
+                <td>{{ number_format($row['weight'] * 100, 1) }}%</td>
+                <td>${{ number_format($row['rpm'], 3) }}</td>
+                <td>{{ $row['zone'] ?? '-' }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="6" class="text-secondary">No ads.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+</div>
 
-$("button[id=btn_yesterday]").click(function(){
-  toggleSelf("yesterday");
-});
-$("button[id=btn_today]").click(function(){
-  toggleSelf("today");
-});
-
-</script>
-
-
-
-
-
-@include('footer')          
-<script src="https://cdnjs.cloudflare.com/ajax/libs/raphael/2.1.0/raphael-min.js"></script>
-<script src="{{asset('plugins/morris/morris.min.js')}}"></script>
+<div class="row g-3">
+    @foreach (['today' => 'Today', 'yesterday' => 'Yesterday'] as $key => $heading)
+        <div class="col-lg-6">
+            <h2 class="h5">Geographic RPM ({{ $heading }})</h2>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead><tr><th>Country</th><th>Type</th><th>RPM</th><th>Earnings</th></tr></thead>
+                    <tbody>
+                    @forelse ($geographic[$key] as $row)
+                        <tr>
+                            <td>{{ $row->country }}</td>
+                            <td>{{ $labels[$row->type] ?? $row->type }}</td>
+                            <td>${{ $row->impressions }}</td>
+                            <td>${{ $row->cost }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="4" class="text-secondary">No data.</td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endforeach
+</div>
+@endsection
