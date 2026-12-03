@@ -404,8 +404,19 @@ class ConnectAndSetupTest extends TestCase
         $zones = RewardedZone::factory()->count(2)->create();
         $first = RewardedSource::factory()->for($zones[0], 'zone')->client('admob')->create(['client_unit_id' => 'ca-app-pub-9/9']);
         $dupe = RewardedSource::factory()->for($zones[1], 'zone')->client('admob')->create(['client_unit_id' => 'ca-app-pub-9/9']);
+        // A house ad that still carries an old AdMob identity is cleaned, not disabled.
+        $house = RewardedSource::factory()->for($zones[1], 'zone')->create(['client_network' => 'admob', 'client_unit_id' => 'ca-app-pub-9/9']);
+        // Two 255-character ids: the suffix must survive truncation.
+        $long = str_repeat('x', 255);
+        RewardedSource::factory()->for($zones[0], 'zone')->client('admob')->create(['client_unit_id' => $long]);
+        $longDupe = RewardedSource::factory()->for($zones[1], 'zone')->client('admob')->create(['client_unit_id' => $long]);
 
         $migration->up();
+
+        $this->assertTrue($house->fresh()->enabled);
+        $this->assertNull($house->fresh()->client_unit_id);
+        $this->assertSame(255, mb_strlen($longDupe->fresh()->client_unit_id));
+        $this->assertStringEndsWith(' (duplicate #'.$longDupe->id.')', $longDupe->fresh()->client_unit_id);
 
         $this->assertTrue($first->fresh()->enabled);
         $this->assertSame('ca-app-pub-9/9', $first->fresh()->client_unit_id);

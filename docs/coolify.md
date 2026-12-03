@@ -47,8 +47,15 @@ php artisan adserver:make-admin you@example.com --generate
 
 ## Backups
 
-Two volumes hold everything: `mysql` (the database) and `storage` (uploaded creatives and, if you did
-not set `APP_KEY`, the generated key in `storage/app/.app_key`). Back up both, and keep copies off the server.
+With the bundled database, two volumes hold everything: `mysql` (the database) and `storage` (uploaded creatives
+and, if you did not set `APP_KEY`, the generated key in `storage/app/.app_key`). Back up both, and keep copies off
+the server.
+
+- **External database** (see *Using another database*): the database task below does not apply, because there is no
+  `mysql` service. Use your provider's backups (Coolify-managed databases have scheduled S3 backups) and test a
+  restore. The storage task still applies.
+- **Creatives on S3** (`FILESYSTEM_DISK=s3`): uploads live in the bucket, not in the `storage` volume. Protect the
+  bucket separately (versioning or replication with your provider) and restore it alongside the database.
 
 **Database** (first). Add a Coolify **Scheduled task** on the `mysql` service, for example daily at 03:00.
 It fails (and Coolify reports the failure) if the dump fails, only a complete dump gets the final file name, and
@@ -70,9 +77,15 @@ sh -c 'f=/app/storage/backup-$(date +%F).tgz; tar czf "$f.partial" -C /app/stora
 (Coolify's *Persistent Storage* tab shows each volume's name). The 7-day local retention above keeps the volumes
 from filling up; only shorten it once the off-server copy is verified.
 
-**Restore** into a fresh deployment, before letting traffic in:
+**Restore** into a fresh deployment, with traffic blocked until the end:
 
-1. Stop the `worker` and `scheduler` services (they would otherwise run against a half-restored database).
+1. Put the app in maintenance mode (requests get a 503 while you work) and stop the `worker` and `scheduler`
+   services (they would otherwise run against a half-restored database):
+
+   ```bash
+   docker exec <app container> php artisan down
+   ```
+
 2. Check both files, and stop here if either check fails:
 
    ```bash
@@ -86,12 +99,22 @@ from filling up; only shorten it once the off-server copy is verified.
    docker cp backup.tgz <app container>:/tmp/ && docker exec <app container> tar xzf /tmp/backup.tgz -C /app/storage
    ```
 
-   If either command fails, fix the cause and repeat step 3 on an empty database; do not restart the services yet.
-4. Restore the same `APP_KEY`: set the `APP_KEY` variable to the old value, or rely on `storage/app/.app_key`
-   from the storage backup. Without it, stored credentials cannot be decrypted.
-5. **Restart `app`, `worker` and `scheduler`** (in Coolify: *Restart*, or redeploy if you changed `APP_KEY`). Running
-   processes and their cached configuration still hold the key generated before the restore; on restart the
-   entrypoint loads the restored key and rebuilds the cache.
+   If either command fails, fix the cause and repeat step 3 on an empty database; do not go on.
+4. Use the old deployment's key:
+   - it had an `APP_KEY` variable: set `APP_KEY` to that same value;
+   - it used a generated key: make sure `APP_KEY` is **empty** (a value set here wins over the restored
+     `storage/app/.app_key`).
+
+   Without the old key, stored credentials cannot be decrypted.
+5. **Restart `app`, `worker` and `scheduler`** (in Coolify: *Redeploy* if you changed `APP_KEY`, otherwise *Restart*).
+   Running processes and their cached configuration still hold the key generated before the restore; on restart the
+   entrypoint loads the right key and rebuilds the cache. (The app stays in maintenance mode, so its health check
+   answers 503 and the worker and scheduler wait for step 6 before starting.)
+6. Let traffic back in:
+
+   ```bash
+   docker exec <app container> php artisan up
+   ```
 
 ## Using another database
 

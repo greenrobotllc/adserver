@@ -16,16 +16,25 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Rows that are no longer client sources must not hold a client identity
+        // (older versions kept it when a source's type changed).
+        DB::table('rewarded_sources')->where('type', '!=', 'client')
+            ->where(fn ($q) => $q->whereNotNull('client_network')->orWhereNotNull('client_unit_id'))
+            ->update(['client_network' => null, 'client_unit_id' => null, 'client_platforms' => null]);
+
         $duplicates = DB::table('rewarded_sources')
-            ->whereNotNull('client_network')->whereNotNull('client_unit_id')
+            ->where('type', 'client')->whereNotNull('client_network')->whereNotNull('client_unit_id')
             ->orderBy('id')->get(['id', 'client_network', 'client_unit_id'])
             ->groupBy(fn ($s) => $s->client_network.'|'.$s->client_unit_id)
             ->flatMap(fn ($group) => $group->slice(1));
 
         foreach ($duplicates as $source) {
+            // The suffix holds the row id, so the new value is unique; shorten the
+            // original id, never the suffix, to stay within 255 characters.
+            $suffix = ' (duplicate #'.$source->id.')';
             DB::table('rewarded_sources')->where('id', $source->id)->update([
                 'enabled' => false,
-                'client_unit_id' => mb_substr($source->client_unit_id.' (duplicate #'.$source->id.')', 0, 255),
+                'client_unit_id' => mb_substr($source->client_unit_id, 0, 255 - mb_strlen($suffix)).$suffix,
             ]);
             Log::warning('Disabled a duplicate client-SDK rewarded source', ['source' => $source->id, 'unit' => $source->client_unit_id]);
         }
