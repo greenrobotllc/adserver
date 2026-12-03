@@ -5,27 +5,41 @@
 #   ./scripts/dev-with-network.sh --keep   # keep the data from the last run
 #
 # Needs PHP 8.3+, Composer, Node (for the admin assets) and SQLite, with the adnetwork repository
-# checked out next to this one (../adnetwork). Ctrl-C stops both servers.
+# checked out next to this one (../adnetwork) or ADNETWORK_DIR pointing at it. Ctrl-C stops both servers.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SRV_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+NET_DIR="${ADNETWORK_DIR:-$SRV_DIR/../adnetwork}"
 NET_PORT="${NET_PORT:-8001}"
 SRV_PORT="${SRV_PORT:-8002}"
 NET_URL="http://127.0.0.1:$NET_PORT"
 SRV_URL="http://127.0.0.1:$SRV_PORT"
-KEEP=false
-[[ "${1:-}" == "--keep" ]] && KEEP=true
 
-for app in adnetwork adserver; do
-  [[ -d "$ROOT/$app" ]] || { echo "Expected a checkout of $app at $ROOT/$app"; exit 1; }
+KEEP=false
+for arg in "$@"; do
+  case "$arg" in
+    --keep) KEEP=true ;;
+    -h | --help) sed -n '2,8p' "$0"; exit 0 ;;
+    *) echo "Unknown argument: $arg (usage: $0 [--keep])" >&2; exit 2 ;;
+  esac
+done
+
+[[ -f "$NET_DIR/artisan" ]] || { echo "Expected an adnetwork checkout at $NET_DIR (or set ADNETWORK_DIR)" >&2; exit 1; }
+NET_DIR="$(cd "$NET_DIR" && pwd)"
+
+for port in "$NET_PORT" "$SRV_PORT"; do
+  if curl -s -o /dev/null --max-time 1 "http://127.0.0.1:$port/"; then
+    echo "Port $port is already in use: stop that server or set NET_PORT / SRV_PORT" >&2
+    exit 1
+  fi
 done
 
 # Settings shared by both apps; real environment variables override each app's .env.
 export APP_ENV=local APP_DEBUG=true LOG_CHANNEL=stderr LOG_LEVEL=warning
 export DB_CONNECTION=sqlite FILESYSTEM_DISK=public QUEUE_CONNECTION=sync SESSION_DRIVER=file CACHE_STORE=file
 
-prepare() { # app
-  cd "$ROOT/$1"
+prepare() { # dir
+  cd "$1"
   [[ -d vendor ]] || composer install --no-interaction --quiet
   if [[ ! -f .env ]]; then cp .env.example .env; php artisan key:generate --quiet; fi
   touch database/dev.sqlite
@@ -33,18 +47,32 @@ prepare() { # app
 }
 
 pids=()
-cleanup() { kill "${pids[@]}" 2>/dev/null || true; }
+# `artisan serve` starts `php -S`, which forks workers: stop the whole tree, or the workers keep the ports.
+kill_tree() { # pid
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$child"; done
+  kill "$1" 2>/dev/null || true
+}
+cleanup() {
+  local pid
+  for pid in ${pids[@]+"${pids[@]}"}; do kill_tree "$pid"; done
+}
 trap cleanup EXIT INT TERM
 
-wait_up() { # url
-  for _ in $(seq 1 60); do curl -fsS -o /dev/null "$1/up" 2>/dev/null && return 0; sleep 0.5; done
-  echo "Server at $1 did not start"; exit 1
+wait_up() { # url pid
+  for _ in $(seq 1 60); do
+    kill -0 "$2" 2>/dev/null || { echo "The server for $1 exited before it was ready" >&2; exit 1; }
+    curl -fsS -o /dev/null "$1/up" 2>/dev/null && return 0
+    sleep 0.5
+  done
+  echo "Server at $1 did not start" >&2
+  exit 1
 }
 
 # --- Liberty network ---------------------------------------------------------
-prepare adnetwork
-export DB_DATABASE="$ROOT/adnetwork/database/dev.sqlite" APP_URL="$NET_URL"
-KEY_FILE="$ROOT/adnetwork/storage/app/dev-publisher-api-key"
+prepare "$NET_DIR"
+export DB_DATABASE="$NET_DIR/database/dev.sqlite" APP_URL="$NET_URL"
+KEY_FILE="$NET_DIR/storage/app/dev-publisher-api-key"
 if $KEEP && [[ -f "$KEY_FILE" ]]; then
   php artisan migrate --force --quiet
 else
@@ -53,12 +81,12 @@ else
 fi
 PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port="$NET_PORT" --no-reload >/dev/null 2>&1 &
 pids+=($!)
-wait_up "$NET_URL"
+wait_up "$NET_URL" "$!"
 
 # --- Adserver ----------------------------------------------------------------
-prepare adserver
+prepare "$SRV_DIR"
 [[ -f public/build/manifest.json ]] || { npm ci --no-audit --no-fund --silent && npm run build --silent; }
-export DB_DATABASE="$ROOT/adserver/database/dev.sqlite" APP_URL="$SRV_URL" ADNETWORK_URL="$NET_URL"
+export DB_DATABASE="$SRV_DIR/database/dev.sqlite" APP_URL="$SRV_URL" ADNETWORK_URL="$NET_URL"
 if $KEEP; then
   php artisan migrate --force --quiet
 else
@@ -66,9 +94,9 @@ else
 fi
 PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port="$SRV_PORT" --no-reload >/dev/null 2>&1 &
 pids+=($!)
-wait_up "$SRV_URL"
+wait_up "$SRV_URL" "$!"
 
-ZONE="$(sqlite3 "$ROOT/adserver/database/dev.sqlite" "select public_key from rewarded_zones order by id limit 1" 2>/dev/null || true)"
+ZONE="$(sqlite3 "$SRV_DIR/database/dev.sqlite" "select public_key from rewarded_zones order by id limit 1" 2>/dev/null || true)"
 cat <<EOF
 
   Liberty network   $NET_URL   admin@example.com · advertiser@example.com · publisher@example.com
@@ -76,9 +104,13 @@ cat <<EOF
   Password for every demo account: password
 
   Rewarded zone key: ${ZONE:-see Rewarded Zones}
-  Try it:  open ../liberty-ads-sdk/examples/web/index.html through any static server with
-           ?server=$SRV_URL&unit=${ZONE:-rz_…}
-
-  Ctrl-C stops both servers.
 EOF
+SDK_DIR="$SRV_DIR/../liberty-ads-sdk"
+if [[ -f "$SDK_DIR/examples/web/index.html" ]]; then
+  cat <<EOF
+  SDK web demo: serve $(cd "$SDK_DIR" && pwd) with any static server, then open
+                examples/web/index.html?server=$SRV_URL&unit=${ZONE:-rz_…}
+EOF
+fi
+printf '\n  Ctrl-C stops both servers.\n'
 wait
