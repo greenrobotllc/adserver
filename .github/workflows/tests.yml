@@ -27,7 +27,7 @@ jobs:
     name: PHP ${{ matrix.php }} / ${{ matrix.db }}
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@4424c9aab975b57bd706ee5a39c6b4334d6e4f60 # 2.40.0
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
           extensions: pdo_sqlite, pdo_mysql, mbstring, intl, gd, zip, bcmath
