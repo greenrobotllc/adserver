@@ -46,6 +46,10 @@ class Mediator
                 $this->lastSource = $source;
                 $this->stats->bump($zone->id, $source->id, 'requests');
                 $this->stats->bump($zone->id, $source->id, 'fills');
+                // Exchange ads earn credits, not money: kept out of measured eCPM.
+                if (($result['ad']['exchange'] ?? false) === true) {
+                    $this->stats->bump($zone->id, $source->id, 'exchange_fills');
+                }
 
                 return $result;
             }
@@ -58,7 +62,7 @@ class Mediator
 
     private function liberty(RewardedSource $source, FillRequest $req): ?array
     {
-        $ad = $this->network->rewardedAd((string) $source->network_unit_key, $req->networkContext());
+        $ad = $this->network->rewardedAd((string) $source->network_unit_key, $req->networkContext() + ['exchange' => (bool) ($source->allow_exchange ?? true)]);
 
         return $ad === null ? null : ['source' => 'server', 'ad' => $ad];
     }

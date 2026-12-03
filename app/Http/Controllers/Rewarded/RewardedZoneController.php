@@ -54,7 +54,7 @@ class RewardedZoneController extends Controller
         $stats = RewardedDailyStat::query()
             ->where('rewarded_zone_id', $rewardedZone->id)->where('date', '>=', $since)
             ->groupBy('rewarded_source_id')
-            ->select('rewarded_source_id', DB::raw('SUM(requests) requests, SUM(fills) fills, SUM(starts) starts, SUM(completions) completions, SUM(clicks) clicks, SUM(revenue_micros) revenue'))
+            ->select('rewarded_source_id', DB::raw('SUM(requests) requests, SUM(fills) fills, SUM(exchange_fills) exchange_fills, SUM(starts) starts, SUM(completions) completions, SUM(clicks) clicks, SUM(revenue_micros) revenue, SUM(credits_earned_micros) credits'))
             ->get()->keyBy('rewarded_source_id');
 
         return view('rewarded.edit', [

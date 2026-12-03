@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
  */
 class RewardedStats
 {
-    public const FIELDS = ['requests', 'fills', 'starts', 'completions', 'clicks', 'revenue_micros'];
+    public const FIELDS = ['requests', 'fills', 'starts', 'completions', 'clicks', 'revenue_micros', 'exchange_fills', 'credits_earned_micros'];
 
     public function bump(int $zoneId, int $sourceId, string $field, int $by = 1, ?string $date = null): void
     {
@@ -34,7 +34,7 @@ class RewardedStats
     /** Overwrites network-reported numbers (imported from the Liberty report). */
     public function set(int $zoneId, int $sourceId, string $date, array $values): void
     {
-        $values = array_intersect_key($values, array_flip(['starts', 'completions', 'clicks', 'revenue_micros']));
+        $values = array_intersect_key($values, array_flip(['starts', 'completions', 'clicks', 'revenue_micros', 'credits_earned_micros']));
         RewardedDailyStat::query()->updateOrCreate(
             ['date' => $date, 'rewarded_zone_id' => $zoneId, 'rewarded_source_id' => $sourceId],
             array_map('intval', $values),
@@ -114,7 +114,7 @@ class RewardedStats
             ->where('rewarded_source_id', '>', 0)
             ->where('date', '>=', now('UTC')->subDays($days)->toDateString())
             ->groupBy('rewarded_source_id')
-            ->selectRaw('rewarded_source_id, SUM(fills) AS fills, SUM(completions) AS completions, SUM(revenue_micros) AS revenue')
+            ->selectRaw('rewarded_source_id, SUM(fills) AS fills, SUM(exchange_fills) AS exchange_fills, SUM(completions) AS completions, SUM(revenue_micros) AS revenue')
             ->get();
         // Client-SDK sources (AdMob) are measured against the network's own reported
         // impressions: both come from the same report, in the same reporting day.
@@ -123,7 +123,8 @@ class RewardedStats
 
         return $rows
             ->map(function ($row) use ($client) {
-                $row->base = (int) ($client->has($row->rewarded_source_id) ? $row->completions : $row->fills);
+                // Exchange fills earn no money, so only paid fills count.
+                $row->base = (int) ($client->has($row->rewarded_source_id) ? $row->completions : $row->fills - $row->exchange_fills);
 
                 return $row;
             })

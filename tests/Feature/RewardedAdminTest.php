@@ -109,7 +109,15 @@ class RewardedAdminTest extends TestCase
             'type' => 'liberty', 'name' => 'Liberty', 'priority' => 10, 'weight' => 1, 'enabled' => '1',
             'network_unit_key' => 'ru_abcdefgh12',
         ])->assertSessionHasNoErrors();
-        $this->assertSame(RewardedSourceType::Liberty, RewardedSource::query()->sole()->type);
+        $source = RewardedSource::query()->sole();
+        $this->assertSame([RewardedSourceType::Liberty, false], [$source->type, $source->allow_exchange], 'unticked: paid ads only');
+
+        $this->put(route('rewarded-sources.update', [$zone, $source]), [
+            'type' => 'liberty', 'name' => 'Liberty', 'priority' => 10, 'weight' => 1, 'enabled' => '1',
+            'network_unit_key' => 'ru_abcdefgh12', 'allow_exchange' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue($source->fresh()->allow_exchange);
+        $this->get(route('rewarded-zones.edit', $zone))->assertSee('Allow exchange ads');
     }
 
     #[Test]

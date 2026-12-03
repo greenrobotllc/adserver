@@ -41,6 +41,13 @@
                     <input class="form-control" id="{{ $id('unit') }}" name="network_unit_key" value="{{ $source?->network_unit_key }}" pattern="ru_[a-z0-9]{8,40}" required placeholder="ru_…">
                 @endif
             </div>
+            <div class="col-md-6 d-flex align-items-end">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="{{ $id('exchange') }}" name="allow_exchange" value="1" @checked($source?->allow_exchange ?? true)>
+                    <label class="form-check-label" for="{{ $id('exchange') }}">Allow exchange ads</label>
+                    <div class="form-text">When the network has no paid ad it may send another game's exchange ad (or your own cross-promo), which earns credits instead of money. Untick if a paid source further down this waterfall should get its turn first.</div>
+                </div>
+            </div>
             @break
         @case(\App\Enums\RewardedSourceType::Client)
             <div class="col-md-3">

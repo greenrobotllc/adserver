@@ -42,7 +42,7 @@ class RewardedSource extends Model
 
     protected $fillable = [
         'type', 'name', 'priority', 'weight', 'enabled', 'floor_ecpm_micros',
-        'network_unit_key',
+        'network_unit_key', 'allow_exchange',
         'client_network', 'client_unit_id', 'client_platforms',
         'format', 'media_url', 'media_type', 'duration_seconds', 'min_view_seconds',
         'headline', 'body', 'cta', 'icon_url', 'advertiser', 'landing_url',
@@ -55,6 +55,7 @@ class RewardedSource extends Model
             'priority' => 'integer',
             'weight' => 'integer',
             'enabled' => 'boolean',
+            'allow_exchange' => 'boolean',
             'floor_ecpm_micros' => 'integer',
             'duration_seconds' => 'integer',
             'min_view_seconds' => 'integer',

@@ -51,6 +51,7 @@ class SyncRewardedStats extends Command
                     'completions' => (int) ($row['completions'] ?? 0),
                     'clicks' => (int) ($row['clicks'] ?? 0),
                     'revenue_micros' => (int) ($row['revenue_micros'] ?? 0),
+                    'credits_earned_micros' => (int) ($row['credits_earned_micros'] ?? 0),
                 ]);
             }
             $this->info("{$date}: ".count($rows).' unit(s) imported.');
