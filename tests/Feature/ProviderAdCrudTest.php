@@ -101,7 +101,7 @@ class ProviderAdCrudTest extends TestCase
 
     #[Test]
     #[DataProvider('providers')]
-    public function provider_ads_are_validated(ProviderType $type, string $uri): void
+    public function provider_ads_are_validated(ProviderType $type, string $uri, array $createFields, array $updateFields): void
     {
         $this->post($uri, ['name' => 'x', 'adzone' => 999])
             ->assertSessionHasErrors(['name', 'adzone']);
