@@ -79,17 +79,25 @@ class RewardedSourceController extends Controller
 
         $data = $request->validate($rules);
         $data['enabled'] = $request->boolean('enabled');
+        // A source keeps only its own type's identity: e.g. an AdMob source turned
+        // into a house ad must release its AdMob unit.
+        if ($type !== RewardedSourceType::Client) {
+            $data += ['client_network' => null, 'client_unit_id' => null, 'client_platforms' => null];
+        }
+        if ($type !== RewardedSourceType::Liberty) {
+            $data += ['network_unit_key' => null];
+        }
         $data['floor_ecpm_micros'] = (int) round(((float) ($data['floor_ecpm'] ?? 0)) * 1_000_000);
         unset($data['floor_ecpm']);
 
         if ($type === RewardedSourceType::Client) {
             $data['client_platforms'] = implode(',', $data['client_platforms']);
-            // See AdmobController::add: one zone per AdMob unit.
-            $zoneId = $request->route('rewarded_zone')?->id;
-            if ($data['client_network'] === 'admob' && RewardedSource::query()
-                ->where('client_network', 'admob')->where('client_unit_id', $data['client_unit_id'])
-                ->where('rewarded_zone_id', '!=', $zoneId)->exists()) {
-                throw ValidationException::withMessages(['client_unit_id' => 'This AdMob unit is already used in another zone. Create one AdMob ad unit per zone.']);
+            // A client-SDK unit (e.g. AdMob) belongs to exactly one source, in any zone:
+            // its network reports earnings per unit in its own reporting day.
+            if (RewardedSource::query()->where('client_network', $data['client_network'])
+                ->where('client_unit_id', $data['client_unit_id'])
+                ->when($existing, fn ($q) => $q->whereKeyNot($existing->id))->exists()) {
+                throw ValidationException::withMessages(['client_unit_id' => 'This ad unit is already used by another source. Create one ad unit per zone in the network\'s console.']);
             }
         }
         if ($type === RewardedSourceType::House) {

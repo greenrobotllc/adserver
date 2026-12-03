@@ -50,35 +50,46 @@ php artisan adserver:make-admin you@example.com --generate
 Two volumes hold everything: `mysql` (the database) and `storage` (uploaded creatives and, if you did
 not set `APP_KEY`, the generated key in `storage/app/.app_key`). Back up both, and keep copies off the server.
 
-**Database.** Add a Coolify **Scheduled task** on the `mysql` service, for example daily. It fails (and
-Coolify reports the failure) if the dump fails, and only a complete dump gets the final file name:
+**Database** (first). Add a Coolify **Scheduled task** on the `mysql` service, for example daily at 03:00.
+It fails (and Coolify reports the failure) if the dump fails, only a complete dump gets the final file name, and
+local copies older than 7 days are removed:
 
 ```bash
-bash -o pipefail -c 'f=/var/lib/mysql/backup-$(date +%F).sql.gz; mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE" | gzip > "$f.partial" && mv "$f.partial" "$f"'
+bash -o pipefail -c 'f=/var/lib/mysql/backup-$(date +%F).sql.gz; mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE" | gzip > "$f.partial" && mv "$f.partial" "$f" && find /var/lib/mysql -maxdepth 1 -name "backup-*.sql.gz" -mtime +7 -delete'
 ```
 
-**Storage.** Add a scheduled task on the `app` service:
+**Storage** (after the database). Add a scheduled task on the `app` service at a later time, e.g. 03:30. Running it
+after the dump means every creative in the dump also has its file in the archive (a file is saved before its
+record); an upload between the two runs only leaves an extra file.
 
 ```bash
-sh -c 'f=/app/storage/backup-$(date +%F).tgz; tar czf "$f.partial" -C /app/storage --exclude="backup-*" app && mv "$f.partial" "$f"'
+sh -c 'f=/app/storage/backup-$(date +%F).tgz; tar czf "$f.partial" -C /app/storage --exclude="backup-*" app && mv "$f.partial" "$f" && find /app/storage -maxdepth 1 -name "backup-*.tgz" -mtime +7 -delete'
 ```
 
-Copy both files off the server, e.g. from the host with `docker cp` or an rclone job (Coolify's
-*Persistent Storage* tab shows each volume's name).
+**Off the server.** Copy both files elsewhere every day, e.g. from the host with `docker cp` or an rclone job
+(Coolify's *Persistent Storage* tab shows each volume's name). The 7-day local retention above keeps the volumes
+from filling up; only shorten it once the off-server copy is verified.
 
 **Restore** into a fresh deployment, before letting traffic in:
 
 1. Stop the `worker` and `scheduler` services (they would otherwise run against a half-restored database).
-2. Restore the database and the storage volume:
+2. Check both files, and stop here if either check fails:
 
    ```bash
-   gunzip -c backup.sql.gz | docker exec -i <mysql container> sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+   gzip -t backup.sql.gz && tar tzf backup.tgz >/dev/null && echo "backups OK"
+   ```
+
+3. Restore the database and the storage volume. The import stops with an error if decompression fails:
+
+   ```bash
+   bash -o pipefail -c 'gunzip -c backup.sql.gz | docker exec -i <mysql container> sh -c "mysql -uroot -p\"\$MYSQL_ROOT_PASSWORD\" \"\$MYSQL_DATABASE\""'
    docker cp backup.tgz <app container>:/tmp/ && docker exec <app container> tar xzf /tmp/backup.tgz -C /app/storage
    ```
 
-3. Restore the same `APP_KEY`: set the `APP_KEY` variable to the old value, or rely on `storage/app/.app_key`
+   If either command fails, fix the cause and repeat step 3 on an empty database; do not restart the services yet.
+4. Restore the same `APP_KEY`: set the `APP_KEY` variable to the old value, or rely on `storage/app/.app_key`
    from the storage backup. Without it, stored credentials cannot be decrypted.
-4. **Restart `app`, `worker` and `scheduler`** (in Coolify: *Restart*, or redeploy if you changed `APP_KEY`). Running
+5. **Restart `app`, `worker` and `scheduler`** (in Coolify: *Restart*, or redeploy if you changed `APP_KEY`). Running
    processes and their cached configuration still hold the key generated before the restore; on restart the
    entrypoint loads the restored key and rebuilds the cache.
 

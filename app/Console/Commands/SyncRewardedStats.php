@@ -72,7 +72,8 @@ class SyncRewardedStats extends Command
                 // AdMob days follow the AdMob account's reporting time zone, not UTC; the
                 // AdMob eCPM is computed from these same rows (see RewardedStats::ecpmBySource).
                 foreach ($admob->rewardedEarnings((string) $account, $date) as $unitId => $row) {
-                    $stats->setShared($sources->get($unitId, collect()), $date, [
+                    // One source per AdMob unit (unique index); never split AdMob-day totals by UTC fills.
+                    $stats->setShared($sources->get($unitId, collect())->sortBy('id')->take(1), $date, [
                         'completions' => $row['impressions'],
                         'revenue_micros' => $row['revenue_micros'],
                     ]);

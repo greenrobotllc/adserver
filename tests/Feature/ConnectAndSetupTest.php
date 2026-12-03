@@ -15,9 +15,11 @@ use App\Services\Rewarded\AdnetworkClient;
 use App\Services\Rewarded\RewardedStats;
 use App\Services\Settings;
 use Google\Client;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -364,12 +366,53 @@ class ConnectAndSetupTest extends TestCase
         $this->post(route('admob.add'), ['zone_id' => $a->id] + $unit)->assertSessionHasNoErrors(); // same zone: no-op
         $this->post(route('admob.add'), ['zone_id' => $b->id] + $unit)->assertSessionHasErrors('unit_id');
 
-        // The manual "client SDK network" form enforces the same rule.
-        $this->post(route('rewarded-sources.store', $b), [
-            'type' => 'client', 'name' => 'AdMob', 'priority' => 5, 'weight' => 1, 'client_network' => 'admob',
-            'client_unit_id' => 'ca-app-pub-123/456', 'client_platforms' => ['ios'],
-        ])->assertSessionHasErrors('client_unit_id');
+        // The manual "client SDK network" form enforces the same rule, in other zones and the same zone.
+        foreach ([$b, $a] as $zone) {
+            $this->post(route('rewarded-sources.store', $zone), [
+                'type' => 'client', 'name' => 'AdMob', 'priority' => 5, 'weight' => 1, 'client_network' => 'admob',
+                'client_unit_id' => 'ca-app-pub-123/456', 'client_platforms' => ['ios'],
+            ])->assertSessionHasErrors('client_unit_id');
+        }
 
         $this->assertSame([$a->id], RewardedSource::query()->pluck('rewarded_zone_id')->all());
+    }
+
+    #[Test]
+    public function turning_an_admob_source_into_a_house_ad_releases_the_unit(): void
+    {
+        Storage::fake('public');
+        $a = RewardedZone::factory()->create();
+        $b = RewardedZone::factory()->create();
+        $source = RewardedSource::factory()->for($a, 'zone')->client('admob')->create(['client_unit_id' => 'ca-app-pub-1/2']);
+
+        $this->put(route('rewarded-sources.update', [$a, $source]), [
+            'type' => 'house', 'name' => 'Trailer', 'priority' => 100, 'weight' => 1, 'format' => 'video',
+            'media_url' => 'https://cdn.example.com/t.mp4', 'duration_seconds' => 30, 'min_view_seconds' => 15,
+            'landing_url' => 'https://apps.apple.com/app/id1',
+        ])->assertSessionHasNoErrors();
+        $this->assertNull($source->fresh()->client_unit_id);
+
+        $this->post(route('admob.add'), ['zone_id' => $b->id, 'unit_id' => 'ca-app-pub-1/2', 'name' => 'Gold', 'platform' => 'ios'])
+            ->assertSessionHasNoErrors();
+    }
+
+    #[Test]
+    public function existing_duplicate_client_units_are_disabled_not_deleted_by_the_migration(): void
+    {
+        $migration = require database_path('migrations/2026_12_03_000200_unique_client_sdk_units.php');
+        $migration->down();
+        $zones = RewardedZone::factory()->count(2)->create();
+        $first = RewardedSource::factory()->for($zones[0], 'zone')->client('admob')->create(['client_unit_id' => 'ca-app-pub-9/9']);
+        $dupe = RewardedSource::factory()->for($zones[1], 'zone')->client('admob')->create(['client_unit_id' => 'ca-app-pub-9/9']);
+
+        $migration->up();
+
+        $this->assertTrue($first->fresh()->enabled);
+        $this->assertSame('ca-app-pub-9/9', $first->fresh()->client_unit_id);
+        $this->assertFalse($dupe->fresh()->enabled);
+        $this->assertStringContainsString('(duplicate #', $dupe->fresh()->client_unit_id);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        RewardedSource::factory()->for($zones[1], 'zone')->client('admob')->create(['client_unit_id' => 'ca-app-pub-9/9']);
     }
 }
