@@ -33,6 +33,10 @@ return [
     |
     */
 
+    // Reward callbacks may only reach public https addresses (SSRF guard).
+    // Set true only for local development against a game server on your machine.
+    'reward_callbacks_allow_private' => (bool) env('REWARD_CALLBACKS_ALLOW_PRIVATE', false),
+
     'rewarded' => [
         'network_timeout' => (float) env('REWARDED_NETWORK_TIMEOUT', 1.5),
     ],

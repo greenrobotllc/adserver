@@ -9,6 +9,7 @@ use App\Models\RewardedZone;
 use App\Services\Rewarded\AdnetworkClient;
 use App\Services\Rewarded\FillRequest;
 use App\Services\Rewarded\Mediator;
+use App\Support\PublicUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -117,7 +118,11 @@ class RewardedZoneController extends Controller
             'reward_type' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9_ -]+$/'],
             'reward_amount' => ['required', 'integer', 'min:1', 'max:1000000'],
             'rewards_per_device_per_day' => ['required', 'integer', 'min:1', 'max:500'],
-            'callback_url' => ['nullable', 'url:https', 'max:2048'],
+            'callback_url' => ['nullable', 'url:https', 'max:2048', function (string $attribute, mixed $value, \Closure $fail) {
+                if (is_string($value) && $value !== '' && PublicUrl::check($value, (bool) config('adserver.reward_callbacks_allow_private')) === null) {
+                    $fail('The callback must be an https URL on a public address (no private, local or reserved IPs, default port).');
+                }
+            }],
             'auto_order' => ['sometimes', 'boolean'],
             'enabled' => ['sometimes', 'boolean'],
         ]);

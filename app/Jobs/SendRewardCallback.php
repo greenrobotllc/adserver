@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Support\PublicUrl;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -29,9 +30,22 @@ class SendRewardCallback implements ShouldQueue
 
     public function handle(): void
     {
+        // SSRF guard: https only, every resolved address public, and the
+        // connection pinned to the checked address (no DNS rebinding).
+        $target = PublicUrl::check($this->url, (bool) config('adserver.reward_callbacks_allow_private', false));
+        if ($target === null) {
+            $this->fail(new RuntimeException("Reward callback for zone {$this->zoneId} points at a disallowed address; not retried."));
+
+            return;
+        }
+        $ip = str_contains($target['ip'], ':') ? '['.$target['ip'].']' : $target['ip'];
+
         $response = Http::timeout(10)->connectTimeout(5)
             ->withUserAgent('GreenRobot-Adserver-SSV/1')
-            ->withOptions(['allow_redirects' => false])
+            ->withOptions([
+                'allow_redirects' => false,
+                'curl' => [CURLOPT_RESOLVE => ["{$target['host']}:{$target['port']}:{$ip}"]],
+            ])
             ->get($this->url);
 
         if (! $response->successful()) {

@@ -1,0 +1,28 @@
+# Weekly dependency updates, grouped so there is one PR per ecosystem instead of one per package.
+# Security updates are still opened right away.
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      composer-minor-and-patch:
+        update-types: [ minor, patch ]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      npm-minor-and-patch:
+        update-types: [ minor, patch ]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions:
+        patterns: [ "*" ]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
