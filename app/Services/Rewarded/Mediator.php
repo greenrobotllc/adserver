@@ -44,11 +44,13 @@ class Mediator
 
             if ($result !== null) {
                 $this->lastSource = $source;
-                $this->stats->bump($zone->id, $source->id, 'requests');
-                $this->stats->bump($zone->id, $source->id, 'fills');
+                // One date for all of this fill's counters, even across UTC midnight.
+                $date = now('UTC')->toDateString();
+                $this->stats->bump($zone->id, $source->id, 'requests', date: $date);
+                $this->stats->bump($zone->id, $source->id, 'fills', date: $date);
                 // Exchange ads earn credits, not money: kept out of measured eCPM.
                 if (($result['ad']['exchange'] ?? false) === true) {
-                    $this->stats->bump($zone->id, $source->id, 'exchange_fills');
+                    $this->stats->bump($zone->id, $source->id, 'exchange_fills', date: $date);
                 }
 
                 return $result;

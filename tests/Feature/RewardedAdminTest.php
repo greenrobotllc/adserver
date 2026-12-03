@@ -155,6 +155,7 @@ class RewardedAdminTest extends TestCase
             ->assertSee('Connected')->assertSee('Mac gold')->assertSee('Footer')
             ->assertSee('data-form-action="'.url('rewarded-zones/__ID__/sources').'"', false)
             ->assertSee('<option value="'.$zone->id.'">Gold zone</option>', false)
+            ->assertSee('<input type="hidden" name="allow_exchange" value="1">', false) // added units keep exchange on
             ->assertDontSee($key);
         $this->get(route('dashboard'))->assertOk()->assertSee('1 rewarded and')->assertDontSee($key);
 
