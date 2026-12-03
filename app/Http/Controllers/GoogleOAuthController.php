@@ -27,9 +27,11 @@ class GoogleOAuthController extends Controller
                 ->withErrors(['data' => 'Save your Google OAuth client JSON first.']);
         }
 
-        if ($request->input('return') === 'admob') {
-            $request->session()->put(self::RETURN_KEY, 'admob');
-        }
+        // Every attempt sets (or clears) its own return page: a cancelled AdMob
+        // sign-in must not redirect a later Refresh Reports connection.
+        $request->input('return') === 'admob'
+            ? $request->session()->put(self::RETURN_KEY, 'admob')
+            : $request->session()->forget(self::RETURN_KEY);
         $state = Str::random(40);
         $request->session()->put(self::STATE_KEY, $state);
         $client->setState($state);

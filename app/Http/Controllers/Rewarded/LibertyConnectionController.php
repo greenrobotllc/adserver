@@ -31,7 +31,7 @@ class LibertyConnectionController extends Controller
      */
     public function connect(Request $request): View
     {
-        $url = rtrim($request->validate(['url' => ['required', 'url:https,http', 'max:255']])['url'], '/');
+        $url = rtrim($request->validate(['url' => ['required', 'url:https,http', 'max:255', $this->httpsRule()]])['url'], '/');
         $verifier = Str::random(64);
         $state = Str::random(40);
         $request->session()->put(self::SESSION_KEY, ['url' => $url, 'state' => $state, 'verifier' => $verifier]);
@@ -67,7 +67,7 @@ class LibertyConnectionController extends Controller
 
         try {
             $response = Http::timeout(15)->acceptJson()->asJson()
-                ->post($pending['url'].'/api/v1/connect/token', [
+                ->post($network->baseUrlFor($pending['url']).'/api/v1/connect/token', [
                     'code' => (string) $request->query('code'),
                     'redirect_uri' => route('liberty-network.callback'),
                     'code_verifier' => $pending['verifier'],
@@ -94,13 +94,16 @@ class LibertyConnectionController extends Controller
 
     public function disconnect(Settings $settings, AdnetworkClient $network): RedirectResponse
     {
-        if (($settings->array(Settings::ADNETWORK_CONNECTION)['via'] ?? null) === 'connect') {
-            $network->revokeToken();
-        }
-        $settings->forget(Settings::ADNETWORK_CONNECTION);
+        $connection = $settings->array(Settings::ADNETWORK_CONNECTION);
+        $revoked = ($connection['via'] ?? null) !== 'connect' || $network->revokeToken();
+        // Kept as an explicit state so ADNETWORK_URL / ADNETWORK_API_KEY do not silently reconnect.
+        $settings->put(Settings::ADNETWORK_CONNECTION, ['disconnected' => true]);
         $network->status(fresh: true);
 
-        return redirect()->route('liberty-network.edit')->with('status', 'Disconnected from the Liberty network.');
+        $redirect = redirect()->route('liberty-network.edit')->with('status', 'Disconnected from the Liberty network.');
+
+        return $revoked ? $redirect : $redirect->withErrors(['connection' => 'The network could not be reached to revoke this adserver\'s key. '
+            .'Disconnect "'.config('app.name').'" under Connected apps on the network\'s Account page'.(isset($connection['url']) ? ' ('.$connection['url'].')' : '').'.']);
     }
 
     public function edit(AdnetworkClient $network): View
@@ -120,7 +123,7 @@ class LibertyConnectionController extends Controller
     public function update(Request $request, Settings $settings, AdnetworkClient $network): RedirectResponse
     {
         $data = $request->validate([
-            'url' => ['required', 'url:https,http', 'max:255'],
+            'url' => ['required', 'url:https,http', 'max:255', $this->httpsRule()],
             'api_key' => ['nullable', 'string', 'min:20', 'max:200'],
         ]);
         $current = $settings->array(Settings::ADNETWORK_CONNECTION);
@@ -143,5 +146,15 @@ class LibertyConnectionController extends Controller
         return $status['ok']
             ? back()->with('status', 'Connected: the network lists '.count($status['units']).' ad unit(s).')
             : back()->withErrors(['connection' => $status['error']]);
+    }
+
+    /** Public networks must use https: the code, PKCE verifier and token travel to them. */
+    private function httpsRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) {
+            if (is_string($value) && ! AdnetworkClient::isAllowedNetworkUrl($value)) {
+                $fail('The network URL must use https (plain http only for localhost or *.test during development).');
+            }
+        };
     }
 }

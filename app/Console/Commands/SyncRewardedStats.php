@@ -46,14 +46,12 @@ class SyncRewardedStats extends Command
                 return self::FAILURE;
             }
             foreach ($rows as $row) {
-                foreach ($sources->get((string) ($row['key'] ?? ''), []) as $source) {
-                    $stats->set($source->rewarded_zone_id, $source->id, $date, [
-                        'starts' => $row['starts'] ?? 0,
-                        'completions' => $row['completions'] ?? 0,
-                        'clicks' => $row['clicks'] ?? 0,
-                        'revenue_micros' => $row['revenue_micros'] ?? 0,
-                    ]);
-                }
+                $stats->setShared($sources->get((string) ($row['key'] ?? ''), collect()), $date, [
+                    'starts' => (int) ($row['starts'] ?? 0),
+                    'completions' => (int) ($row['completions'] ?? 0),
+                    'clicks' => (int) ($row['clicks'] ?? 0),
+                    'revenue_micros' => (int) ($row['revenue_micros'] ?? 0),
+                ]);
             }
             $this->info("{$date}: ".count($rows).' unit(s) imported.');
         }
@@ -71,13 +69,13 @@ class SyncRewardedStats extends Command
         try {
             $account = $admob->account();
             foreach ($dates as $date) {
+                // AdMob days follow the AdMob account's reporting time zone, not UTC; the
+                // AdMob eCPM is computed from these same rows (see RewardedStats::ecpmBySource).
                 foreach ($admob->rewardedEarnings((string) $account, $date) as $unitId => $row) {
-                    foreach ($sources->get($unitId, []) as $source) {
-                        $stats->set($source->rewarded_zone_id, $source->id, $date, [
-                            'completions' => $row['impressions'],
-                            'revenue_micros' => $row['revenue_micros'],
-                        ]);
-                    }
+                    $stats->setShared($sources->get($unitId, collect()), $date, [
+                        'completions' => $row['impressions'],
+                        'revenue_micros' => $row['revenue_micros'],
+                    ]);
                 }
             }
             $this->info('AdMob earnings imported.');

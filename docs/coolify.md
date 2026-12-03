@@ -15,7 +15,7 @@ checks and persistent volumes. Migrations run on every deploy.
 ## 2. Environment variables
 
 Coolify generates the database user and passwords (`SERVICE_USER_MYSQL`, `SERVICE_PASSWORD_MYSQL`,
-`SERVICE_PASSWORD_MYSQLROOT`) and `APP_URL` from the domain. Set these yourself:
+`SERVICE_PASSWORD_MYSQLROOT`), and `APP_URL` comes from the app's domain (`SERVICE_URL_APP`). Set these yourself:
 
 | Variable | |
 | --- | --- |
@@ -47,11 +47,41 @@ php artisan adserver:make-admin you@example.com --generate
 
 ## Backups
 
-The data lives in two volumes: `mysql` (database) and `storage` (uploaded creatives, the generated
-`APP_KEY`). Add a Coolify **Scheduled task** on the `mysql` service, e.g. daily
-`sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction $MYSQL_DATABASE | gzip > /var/lib/mysql/backup-$(date +%F).sql.gz'`,
-and copy backups off the server (or use a Coolify-managed MySQL resource with S3 backups instead of the
-bundled one: remove the `mysql` service and set `DB_HOST`, `DB_USERNAME`, `DB_PASSWORD`).
+Two volumes hold everything: `mysql` (the database) and `storage` (uploaded creatives and, if you did
+not set `APP_KEY`, the generated key in `storage/app/.app_key`). Back up both, and keep copies off the server.
+
+**Database.** Add a Coolify **Scheduled task** on the `mysql` service, for example daily:
+
+```bash
+sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE" | gzip > /var/lib/mysql/backup-$(date +%F).sql.gz'
+```
+
+**Storage.** Add a scheduled task on the `app` service:
+
+```bash
+sh -c 'tar czf /app/storage/backup-$(date +%F).tgz -C /app/storage --exclude="backup-*" app'
+```
+
+Copy both files off the server, e.g. from the host with `docker cp` or an rclone job (Coolify's
+*Persistent Storage* tab shows each volume's name).
+
+**Restore** into a fresh deployment, before letting traffic in:
+
+```bash
+gunzip -c backup.sql.gz | docker exec -i <mysql container> sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+docker cp backup.tgz <app container>:/tmp/ && docker exec <app container> tar xzf /tmp/backup.tgz -C /app/storage
+```
+
+Restore the same `APP_KEY` too (variable, or `storage/app/.app_key` from the storage backup): without it,
+stored credentials cannot be decrypted.
+
+## Using another database
+
+To use a Coolify-managed MySQL (with Coolify's own S3 backups) or any external one:
+
+1. Set `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` in the environment variables.
+2. In `docker-compose.yml`, delete the `mysql` service, the `mysql` volume, and the `depends_on: mysql`
+   block under `app` (Compose rejects a dependency on a service that no longer exists).
 
 ## Without Coolify
 

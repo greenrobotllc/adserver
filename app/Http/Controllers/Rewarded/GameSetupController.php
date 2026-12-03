@@ -43,15 +43,17 @@ class GameSetupController extends Controller
     {
         $data = $request->validate([
             'site_id' => ['nullable', 'string', 'max:64'],
-            'name' => ['required_without:site_id', 'nullable', 'string', 'min:3', 'max:80'],
-            'url' => ['required_without:site_id', 'nullable', 'url:https,http', 'max:191'],
-            'platform' => ['required_without:site_id', 'nullable', 'string', 'max:20'],
+            // New-app fields only count when no existing app is picked.
+            'name' => ['exclude_with:site_id', 'required_without:site_id', 'nullable', 'string', 'min:3', 'max:80'],
+            'url' => ['exclude_with:site_id', 'required_without:site_id', 'nullable', 'url:https,http', 'max:191'],
+            'platform' => ['exclude_with:site_id', 'required_without:site_id', 'nullable', 'string', 'max:20'],
             'unit_name' => ['required', 'string', 'min:3', 'max:80'],
             'reward_amount' => ['required', 'integer', 'min:1', 'max:1000000'],
             'reward_type' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9_ -]+$/'],
             'rewards_per_device_per_day' => ['required', 'integer', 'min:1', 'max:500'],
         ]);
 
+        $site = null;
         try {
             $site = ($data['site_id'] ?? null)
                 ? collect($network->sites())->firstWhere('id', $data['site_id'])
@@ -63,12 +65,17 @@ class GameSetupController extends Controller
                 'reward_amount' => $data['reward_amount'],
                 'rewards_per_device_per_day' => $data['rewards_per_device_per_day'],
             ]);
-        } catch (RequestException $e) {
-            $errors = (array) $e->response->json('errors');
+        } catch (RequestException|Throwable $e) {
+            $errors = $e instanceof RequestException
+                ? ((array) $e->response->json('errors') ?: ['network' => 'The network refused: HTTP '.$e->response->status()])
+                : ['network' => 'Could not reach the network: '.$e->getMessage()];
+            // If the app was already created, retry against it instead of creating another.
+            $input = $site ? ['site_id' => $site['id']] + $request->except(['name', 'url', 'platform']) : $request->input();
+            if ($site && empty($data['site_id'])) {
+                $errors['network'] = trim(($errors['network'] ?? '').' The app "'.$site['name'].'" was created on the network; it is selected below, so retrying only adds the ad unit.');
+            }
 
-            return back()->withInput()->withErrors($errors ?: ['network' => 'The network refused: HTTP '.$e->response->status()]);
-        } catch (Throwable $e) {
-            return back()->withInput()->withErrors(['network' => 'Could not reach the network: '.$e->getMessage()]);
+            return back()->withInput($input)->withErrors($errors);
         }
 
         $zone = DB::transaction(function () use ($site, $unit, $data) {

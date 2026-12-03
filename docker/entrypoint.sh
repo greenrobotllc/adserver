@@ -24,7 +24,6 @@ case "${1:-app}" in
     if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
       php artisan migrate --force --no-interaction
     fi
-    php artisan storage:link >/dev/null 2>&1 || true
     php artisan optimize
     exec frankenphp php-server --listen :8080 --root public/
     ;;

@@ -68,6 +68,8 @@ class AdmobClient
         $rows = $this->http()->post($account.'/networkReport:generate', ['reportSpec' => [
             'dateRange' => ['startDate' => $day, 'endDate' => $day],
             'dimensions' => ['AD_UNIT'],
+            // Stored as USD micros like every other source, whatever the account's currency.
+            'localizationSettings' => ['currencyCode' => 'USD'],
             'metrics' => ['ESTIMATED_EARNINGS', 'IMPRESSIONS'],
             'dimensionFilters' => [['dimension' => 'FORMAT', 'matchesAny' => ['values' => ['REWARDED']]]],
         ]])->throw()->json();

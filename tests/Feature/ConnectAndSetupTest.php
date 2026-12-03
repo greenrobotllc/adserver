@@ -3,14 +3,18 @@
 namespace Tests\Feature;
 
 use App\Enums\RewardedSourceType;
+use App\Http\Controllers\GoogleOAuthController;
 use App\Http\Controllers\Rewarded\LibertyConnectionController;
 use App\Models\RewardedDailyStat;
 use App\Models\RewardedSource;
 use App\Models\RewardedZone;
 use App\Models\User;
 use App\Services\Admob\AdmobClient;
+use App\Services\Reporting\GoogleClientFactory;
+use App\Services\Rewarded\AdnetworkClient;
 use App\Services\Rewarded\RewardedStats;
 use App\Services\Settings;
+use Google\Client;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
@@ -96,7 +100,7 @@ class ConnectAndSetupTest extends TestCase
         $this->delete(route('liberty-network.disconnect'))->assertRedirect(route('liberty-network.edit'));
 
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/api/v1/connect/token'));
-        $this->assertSame([], app(Settings::class)->array(Settings::ADNETWORK_CONNECTION));
+        $this->assertSame(['disconnected' => true], app(Settings::class)->array(Settings::ADNETWORK_CONNECTION));
     }
 
     #[Test]
@@ -193,5 +197,136 @@ class ConnectAndSetupTest extends TestCase
         $this->assertSame([40, 600_000], [$stat->completions, $stat->revenue_micros]);
         // $15 eCPM measured: 600,000 micros over 40 views, used for eCPM ordering.
         $this->assertSame(15_000_000, app(RewardedStats::class)->ecpmBySource($zone->id, 30, 1)[$source->id]);
+    }
+
+    #[Test]
+    public function public_networks_must_use_https(): void
+    {
+        $this->post(route('liberty-network.connect'), ['url' => 'http://adnetwork.example.com'])->assertSessionHasErrors('url');
+        $this->put(route('liberty-network.update'), ['url' => 'http://adnetwork.example.com', 'api_key' => str_repeat('k', 30)])->assertSessionHasErrors('url');
+        $this->post(route('liberty-network.connect'), ['url' => 'http://127.0.0.1:8001'])->assertOk();
+        $this->post(route('liberty-network.connect'), ['url' => 'https://adnetwork.example.com'])->assertOk();
+    }
+
+    #[Test]
+    public function disconnect_overrides_environment_credentials_and_reports_failed_revocation(): void
+    {
+        config(['adserver.adnetwork_url' => 'https://adnetwork.test', 'adserver.adnetwork_api_key' => 'env-key-0123456789']);
+        $this->connected();
+        Http::fake(['adnetwork.test/*' => Http::response(['error' => 'down'], 503)]);
+
+        $this->delete(route('liberty-network.disconnect'))->assertSessionHasErrors('connection');
+
+        $network = app(AdnetworkClient::class);
+        $this->assertFalse($network->configured(), 'ADNETWORK_URL/API_KEY must not silently reconnect');
+        $this->assertNull($network->apiKey());
+    }
+
+    #[Test]
+    public function the_internal_address_is_only_used_for_its_own_network(): void
+    {
+        config(['adserver.adnetwork_url' => 'https://adnetwork.test', 'adserver.adnetwork_internal_url' => 'http://adnetwork:8080']);
+        $network = app(AdnetworkClient::class);
+
+        $this->assertSame('http://adnetwork:8080', $network->baseUrlFor('https://adnetwork.test/'));
+        $this->assertSame('https://other-network.test', $network->baseUrlFor('https://other-network.test'));
+
+        Http::fake(['adnetwork:8080/api/v1/connect/token' => Http::response(['access_token' => 'lat_x', 'publisher' => ['email' => 'a@b.c'], 'network' => ['name' => 'N']]),
+            'adnetwork:8080/*' => Http::response(['units' => []])]);
+        $this->withSession([LibertyConnectionController::SESSION_KEY => ['url' => 'https://adnetwork.test', 'state' => 's', 'verifier' => str_repeat('v', 64)]]);
+        $this->get(route('liberty-network.callback', ['code' => 'c', 'state' => 's']))->assertSessionHasNoErrors();
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'http://adnetwork:8080/api/v1/connect/token');
+    }
+
+    #[Test]
+    public function a_failed_unit_keeps_the_created_app_selected_for_the_retry(): void
+    {
+        $this->connected();
+        Http::fake([
+            'adnetwork.test/api/v1/publisher/sites' => Http::response(['site' => ['id' => 'site-uuid', 'name' => 'Pirates', 'approval_status' => 'pending']], 201),
+            'adnetwork.test/api/v1/publisher/sites/site-uuid/units' => Http::response(['message' => 'x', 'errors' => ['reward_type' => ['Bad reward type.']]], 422),
+        ]);
+
+        $this->post(route('games.store'), [
+            'name' => 'Pirates', 'platform' => 'macos', 'url' => 'https://apps.apple.com/app/id1', 'unit_name' => 'Gold',
+            'reward_amount' => 5, 'reward_type' => 'gold', 'rewards_per_device_per_day' => 5,
+        ])->assertSessionHasErrors(['reward_type', 'network'])->assertSessionHasInput('site_id', 'site-uuid');
+        $this->assertSame(0, RewardedZone::query()->count());
+    }
+
+    #[Test]
+    public function hidden_new_app_fields_do_not_block_an_existing_app(): void
+    {
+        $this->connected();
+        Http::fake([
+            'adnetwork.test/api/v1/publisher/sites' => Http::response(['sites' => [['id' => 'site-uuid', 'name' => 'Pirates', 'approval_status' => 'approved']]]),
+            'adnetwork.test/api/v1/publisher/sites/site-uuid/units' => Http::response(['unit' => ['key' => 'ru_abcdefghij0123456789', 'name' => 'Gold']], 201),
+            'adnetwork.test/api/v1/publisher/units' => Http::response(['units' => []]),
+        ]);
+
+        $this->post(route('games.store'), [
+            'site_id' => 'site-uuid', 'name' => 'x', 'url' => 'not a url', 'unit_name' => 'Gold',
+            'reward_amount' => 5, 'reward_type' => 'gold', 'rewards_per_device_per_day' => 5,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(1, RewardedZone::query()->count());
+    }
+
+    #[Test]
+    public function google_connect_does_not_reuse_an_old_admob_return_page(): void
+    {
+        app(Settings::class)->put(Settings::GOOGLE_CLIENT_SECRETS, ['web' => ['client_id' => 'id', 'client_secret' => 's',
+            'auth_uri' => 'https://accounts.google.com/o/oauth2/auth', 'token_uri' => 'https://oauth2.googleapis.com/token']]);
+        $this->withSession([GoogleOAuthController::RETURN_KEY => 'admob']);
+
+        $this->post(route('google.connect'))->assertRedirect();
+        $this->assertFalse(session()->has(GoogleOAuthController::RETURN_KEY));
+    }
+
+    #[Test]
+    public function shared_units_split_imported_numbers_by_each_zones_fills(): void
+    {
+        $this->assertSame([1, 2], RewardedStats::apportion(3, [1, 2]));
+        $this->assertSame([34, 33, 33], RewardedStats::apportion(100, [1, 1, 1]));
+        $this->assertSame([0, 0], RewardedStats::apportion(0, [5, 5]));
+
+        app(Settings::class)->put(Settings::ADNETWORK_CONNECTION, ['url' => 'https://adnetwork.test', 'api_key' => 'k']);
+        $zoneA = RewardedZone::factory()->create();
+        $zoneB = RewardedZone::factory()->create();
+        $a = RewardedSource::factory()->for($zoneA, 'zone')->liberty('ru_shared000001')->create();
+        $b = RewardedSource::factory()->for($zoneB, 'zone')->liberty('ru_shared000001')->create();
+        $stats = app(RewardedStats::class);
+        $stats->bump($zoneA->id, $a->id, 'fills', 100, '2026-12-01');
+        $stats->bump($zoneB->id, $b->id, 'fills', 900, '2026-12-01');
+        Http::fake(['adnetwork.test/api/v1/publisher/report*' => Http::response(['units' => [
+            ['key' => 'ru_shared000001', 'completions' => 1000, 'revenue_micros' => 10_000_000],
+        ]])]);
+
+        $this->artisan('adserver:sync-rewarded', ['--date' => '2026-12-01'])->assertSuccessful();
+
+        $rows = RewardedDailyStat::query()->whereIn('rewarded_source_id', [$a->id, $b->id])->orderBy('rewarded_source_id')->get();
+        $this->assertSame([[100, 1_000_000], [900, 9_000_000]], $rows->map(fn ($r) => [$r->completions, $r->revenue_micros])->all());
+    }
+
+    #[Test]
+    public function admob_reports_are_requested_in_usd(): void
+    {
+        $factory = new class(app(Settings::class)) extends GoogleClientFactory
+        {
+            public function authorized(): ?Client
+            {
+                $client = new Client;
+                $client->setAccessToken(['access_token' => 'ya29.test', 'expires_in' => 3600, 'created' => time()]);
+
+                return $client;
+            }
+        };
+        Http::fake(['admob.googleapis.com/*' => Http::response([['header' => []], ['row' => ['dimensionValues' => ['AD_UNIT' => ['value' => 'ca-app-pub-1/2']],
+            'metricValues' => ['ESTIMATED_EARNINGS' => ['microsValue' => '250000'], 'IMPRESSIONS' => ['integerValue' => '10']]]], ['footer' => []]])]);
+
+        $rows = (new AdmobClient($factory))->rewardedEarnings('accounts/pub-1', '2026-12-01');
+
+        $this->assertSame(['ca-app-pub-1/2' => ['impressions' => 10, 'revenue_micros' => 250000]], $rows);
+        Http::assertSent(fn (HttpRequest $r) => $r['reportSpec']['localizationSettings']['currencyCode'] === 'USD'
+            && $r->hasHeader('Authorization', 'Bearer ya29.test'));
     }
 }

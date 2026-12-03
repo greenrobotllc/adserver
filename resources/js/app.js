@@ -40,7 +40,12 @@ document.addEventListener('change', (event) => {
 const appPicker = document.querySelector('select[data-toggle-new-app]');
 const newApp = document.querySelector('[data-new-app]');
 if (appPicker && newApp) {
-    const sync = () => { newApp.hidden = appPicker.value !== ''; };
+    const sync = () => {
+        const existing = appPicker.value !== '';
+        newApp.hidden = existing;
+        // Hidden fields are disabled too, so they are neither validated nor submitted.
+        newApp.querySelectorAll('input, select').forEach((field) => { field.disabled = existing; });
+    };
     appPicker.addEventListener('change', sync);
     sync();
 }
