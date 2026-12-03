@@ -10,6 +10,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Throwable;
 
@@ -41,12 +42,13 @@ class GameSetupController extends Controller
 
     public function store(Request $request, AdnetworkClient $network): RedirectResponse
     {
+        // New-app fields only count when no existing app is picked ("A new app" sends site_id="").
+        $existingApp = Rule::excludeIf($request->filled('site_id'));
         $data = $request->validate([
             'site_id' => ['nullable', 'string', 'max:64'],
-            // New-app fields only count when no existing app is picked.
-            'name' => ['exclude_with:site_id', 'required_without:site_id', 'nullable', 'string', 'min:3', 'max:80'],
-            'url' => ['exclude_with:site_id', 'required_without:site_id', 'nullable', 'url:https,http', 'max:191'],
-            'platform' => ['exclude_with:site_id', 'required_without:site_id', 'nullable', 'string', 'max:20'],
+            'name' => [$existingApp, 'required_without:site_id', 'nullable', 'string', 'min:3', 'max:80'],
+            'url' => [$existingApp, 'required_without:site_id', 'nullable', 'url:https,http', 'max:191'],
+            'platform' => [$existingApp, 'required_without:site_id', 'nullable', 'string', 'max:20'],
             'unit_name' => ['required', 'string', 'min:3', 'max:80'],
             'reward_amount' => ['required', 'integer', 'min:1', 'max:1000000'],
             'reward_type' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9_ -]+$/'],

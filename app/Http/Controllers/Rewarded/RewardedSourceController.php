@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class RewardedSourceController extends Controller
 {
@@ -83,6 +84,13 @@ class RewardedSourceController extends Controller
 
         if ($type === RewardedSourceType::Client) {
             $data['client_platforms'] = implode(',', $data['client_platforms']);
+            // See AdmobController::add: one zone per AdMob unit.
+            $zoneId = $request->route('rewarded_zone')?->id;
+            if ($data['client_network'] === 'admob' && RewardedSource::query()
+                ->where('client_network', 'admob')->where('client_unit_id', $data['client_unit_id'])
+                ->where('rewarded_zone_id', '!=', $zoneId)->exists()) {
+                throw ValidationException::withMessages(['client_unit_id' => 'This AdMob unit is already used in another zone. Create one AdMob ad unit per zone.']);
+            }
         }
         if ($type === RewardedSourceType::House) {
             if ($request->hasFile('media')) {

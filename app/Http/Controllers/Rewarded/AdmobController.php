@@ -54,6 +54,12 @@ class AdmobController extends Controller
             'platform' => ['required', 'in:ios,android'],
         ]);
         $zone = RewardedZone::query()->findOrFail($data['zone_id']);
+        // One zone per AdMob unit: AdMob reports in the account's time zone, so its
+        // earnings cannot be split fairly by this adserver's UTC-day fills.
+        $existing = RewardedSource::query()->where('client_network', 'admob')->where('client_unit_id', $data['unit_id'])->with('zone')->first();
+        if ($existing && $existing->rewarded_zone_id !== $zone->id) {
+            return back()->withErrors(['unit_id' => "This AdMob unit is already used in {$existing->zone->name}. Create one AdMob ad unit per zone (AdMob's own advice: one unit per placement)."]);
+        }
         $zone->sources()->firstOrCreate(['client_network' => 'admob', 'client_unit_id' => $data['unit_id']], [
             'type' => RewardedSourceType::Client, 'name' => 'AdMob: '.$data['name'], 'priority' => 20, 'weight' => 1,
             'enabled' => true, 'client_platforms' => $data['platform'],

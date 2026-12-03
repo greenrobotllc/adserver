@@ -83,8 +83,9 @@ services:
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-adserver}
-      MYSQL_USER: ${SERVICE_USER_MYSQL:-adserver}
-      MYSQL_PASSWORD: ${SERVICE_PASSWORD_MYSQL:-change-me}
+      # Same expressions as the app's DB_USERNAME / DB_PASSWORD, so overrides stay in sync.
+      MYSQL_USER: ${DB_USERNAME:-${SERVICE_USER_MYSQL:-adserver}}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-${SERVICE_PASSWORD_MYSQL:-change-me}}
       MYSQL_ROOT_PASSWORD: ${SERVICE_PASSWORD_MYSQLROOT:-change-me-too}
     volumes:
       - mysql:/var/lib/mysql

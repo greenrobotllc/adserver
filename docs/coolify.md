@@ -50,16 +50,17 @@ php artisan adserver:make-admin you@example.com --generate
 Two volumes hold everything: `mysql` (the database) and `storage` (uploaded creatives and, if you did
 not set `APP_KEY`, the generated key in `storage/app/.app_key`). Back up both, and keep copies off the server.
 
-**Database.** Add a Coolify **Scheduled task** on the `mysql` service, for example daily:
+**Database.** Add a Coolify **Scheduled task** on the `mysql` service, for example daily. It fails (and
+Coolify reports the failure) if the dump fails, and only a complete dump gets the final file name:
 
 ```bash
-sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE" | gzip > /var/lib/mysql/backup-$(date +%F).sql.gz'
+bash -o pipefail -c 'f=/var/lib/mysql/backup-$(date +%F).sql.gz; mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE" | gzip > "$f.partial" && mv "$f.partial" "$f"'
 ```
 
 **Storage.** Add a scheduled task on the `app` service:
 
 ```bash
-sh -c 'tar czf /app/storage/backup-$(date +%F).tgz -C /app/storage --exclude="backup-*" app'
+sh -c 'f=/app/storage/backup-$(date +%F).tgz; tar czf "$f.partial" -C /app/storage --exclude="backup-*" app && mv "$f.partial" "$f"'
 ```
 
 Copy both files off the server, e.g. from the host with `docker cp` or an rclone job (Coolify's
@@ -67,13 +68,19 @@ Copy both files off the server, e.g. from the host with `docker cp` or an rclone
 
 **Restore** into a fresh deployment, before letting traffic in:
 
-```bash
-gunzip -c backup.sql.gz | docker exec -i <mysql container> sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
-docker cp backup.tgz <app container>:/tmp/ && docker exec <app container> tar xzf /tmp/backup.tgz -C /app/storage
-```
+1. Stop the `worker` and `scheduler` services (they would otherwise run against a half-restored database).
+2. Restore the database and the storage volume:
 
-Restore the same `APP_KEY` too (variable, or `storage/app/.app_key` from the storage backup): without it,
-stored credentials cannot be decrypted.
+   ```bash
+   gunzip -c backup.sql.gz | docker exec -i <mysql container> sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+   docker cp backup.tgz <app container>:/tmp/ && docker exec <app container> tar xzf /tmp/backup.tgz -C /app/storage
+   ```
+
+3. Restore the same `APP_KEY`: set the `APP_KEY` variable to the old value, or rely on `storage/app/.app_key`
+   from the storage backup. Without it, stored credentials cannot be decrypted.
+4. **Restart `app`, `worker` and `scheduler`** (in Coolify: *Restart*, or redeploy if you changed `APP_KEY`). Running
+   processes and their cached configuration still hold the key generated before the restore; on restart the
+   entrypoint loads the restored key and rebuilds the cache.
 
 ## Using another database
 

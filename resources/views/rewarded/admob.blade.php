@@ -3,7 +3,9 @@
 @section('content')
 <p class="text-secondary">Add your AdMob rewarded ad units to rewarded zones. AdMob only has SDKs for iOS and Android, so
 these sources are offered to those apps (which run the Google Mobile Ads SDK) and never to Mac games. Earnings are imported
-every hour for eCPM ordering.</p>
+every hour for eCPM ordering. Each AdMob unit can be used in one zone (AdMob reports in your account's time zone, so a unit's
+earnings cannot be divided between zones); create one AdMob unit per zone.</p>
+@error('unit_id')<div class="alert alert-danger">{{ $message }}</div>@enderror
 
 @if (! $googleConfigured)
     <div class="alert alert-info">First save your Google OAuth client on the <a href="{{ route('google.console.edit') }}">Google API</a> page

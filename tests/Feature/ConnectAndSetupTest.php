@@ -329,4 +329,47 @@ class ConnectAndSetupTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => $r['reportSpec']['localizationSettings']['currencyCode'] === 'USD'
             && $r->hasHeader('Authorization', 'Bearer ya29.test'));
     }
+
+    #[Test]
+    public function choosing_a_new_app_with_an_empty_site_id_still_creates_it(): void
+    {
+        $this->connected();
+        Http::fake([
+            'adnetwork.test/api/v1/publisher/sites' => Http::response(['site' => ['id' => 'new-site', 'name' => 'Ships', 'approval_status' => 'pending']], 201),
+            'adnetwork.test/api/v1/publisher/sites/new-site/units' => Http::response(['unit' => ['key' => 'ru_abcdefghij0123456789', 'name' => 'Gold']], 201),
+            'adnetwork.test/api/v1/publisher/units' => Http::response(['units' => []]),
+        ]);
+
+        $this->post(route('games.store'), [
+            'site_id' => '', 'name' => 'Ships', 'platform' => 'macos', 'url' => 'https://apps.apple.com/app/id2',
+            'unit_name' => 'Gold', 'reward_amount' => 5, 'reward_type' => 'gold', 'rewards_per_device_per_day' => 5,
+        ])->assertSessionHasNoErrors();
+
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r->url() === 'https://adnetwork.test/api/v1/publisher/sites' && $r['name'] === 'Ships');
+        $this->assertSame(1, RewardedZone::query()->count());
+
+        // Without a site_id, the new-app fields are still required.
+        $this->post(route('games.store'), ['site_id' => '', 'unit_name' => 'Gold', 'reward_amount' => 5, 'reward_type' => 'gold', 'rewards_per_device_per_day' => 5])
+            ->assertSessionHasErrors(['name', 'url', 'platform']);
+    }
+
+    #[Test]
+    public function an_admob_unit_can_only_be_in_one_zone(): void
+    {
+        $a = RewardedZone::factory()->create(['name' => 'Zone A']);
+        $b = RewardedZone::factory()->create(['name' => 'Zone B']);
+        $unit = ['unit_id' => 'ca-app-pub-123/456', 'name' => 'Gold', 'platform' => 'ios'];
+
+        $this->post(route('admob.add'), ['zone_id' => $a->id] + $unit)->assertSessionHasNoErrors();
+        $this->post(route('admob.add'), ['zone_id' => $a->id] + $unit)->assertSessionHasNoErrors(); // same zone: no-op
+        $this->post(route('admob.add'), ['zone_id' => $b->id] + $unit)->assertSessionHasErrors('unit_id');
+
+        // The manual "client SDK network" form enforces the same rule.
+        $this->post(route('rewarded-sources.store', $b), [
+            'type' => 'client', 'name' => 'AdMob', 'priority' => 5, 'weight' => 1, 'client_network' => 'admob',
+            'client_unit_id' => 'ca-app-pub-123/456', 'client_platforms' => ['ios'],
+        ])->assertSessionHasErrors('client_unit_id');
+
+        $this->assertSame([$a->id], RewardedSource::query()->pluck('rewarded_zone_id')->all());
+    }
 }
