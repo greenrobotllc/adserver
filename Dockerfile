@@ -1,5 +1,5 @@
 # Production image: FrankenPHP (Caddy + PHP 8.4) serving on :8080.
-# Used by the combined stack (github.com/greenrobotllc/ad-stack) or on its own:
+# Deploy with Coolify (docker-compose.yml, docs/coolify.md) or on its own:
 #   docker build -t adserver . && docker run --env-file .env -p 8080:8080 adserver
 
 FROM node:24-alpine AS assets
@@ -29,10 +29,13 @@ COPY --from=assets /app/public/build ./public/build
 RUN rm -f .env && composer dump-autoload --optimize --classmap-authoritative --no-dev \
  && php artisan package:discover \
  && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs storage/app/public \
+ # public/storage -> the storage volume (made here: /app/public is not writable by the app user)
+ && ln -sfn /app/storage/app/public /app/public/storage \
  && useradd --system --uid 10001 app \
  && chown -R app:app storage bootstrap/cache /data /config
 
 USER app
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s CMD curl -fsS http://127.0.0.1:8080/up || exit 1
-CMD ["frankenphp", "php-server", "--listen", ":8080", "--root", "public/"]
+ENTRYPOINT ["/app/docker/entrypoint.sh"]
+CMD ["app"]

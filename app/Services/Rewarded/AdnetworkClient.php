@@ -26,14 +26,48 @@ class AdnetworkClient
 
     public function publicUrl(): ?string
     {
-        $url = $this->settings->array(Settings::ADNETWORK_CONNECTION)['url'] ?? null;
+        $connection = $this->settings->array(Settings::ADNETWORK_CONNECTION);
+        if (! empty($connection['disconnected'])) {
+            return null; // an explicit Disconnect also overrides ADNETWORK_URL
+        }
 
-        return rtrim((string) ($url ?: config('adserver.adnetwork_url')), '/') ?: null;
+        return rtrim((string) (($connection['url'] ?? null) ?: config('adserver.adnetwork_url')), '/') ?: null;
+    }
+
+    /**
+     * Where to send server-to-server calls for a network: ADNETWORK_INTERNAL_URL,
+     * but only for the network it belongs to (ADNETWORK_URL); otherwise the public URL.
+     */
+    public function baseUrlFor(string $publicUrl): string
+    {
+        $internal = config('adserver.adnetwork_internal_url');
+        $configured = rtrim((string) config('adserver.adnetwork_url'), '/');
+
+        return rtrim($internal && $configured !== '' && rtrim($publicUrl, '/') === $configured ? $internal : $publicUrl, '/');
+    }
+
+    /** Network URLs this adserver may connect to: https, or http on a local development host. */
+    public static function isAllowedNetworkUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        $scheme = strtolower($parts['scheme'] ?? '');
+        $host = strtolower($parts['host'] ?? '');
+        if ($host === '' || isset($parts['user'])) {
+            return false;
+        }
+
+        return $scheme === 'https' || ($scheme === 'http' && (
+            in_array($host, ['localhost', '127.0.0.1', '[::1]'], true) || str_ends_with($host, '.localhost') || str_ends_with($host, '.test')
+        ));
     }
 
     public function apiKey(): ?string
     {
-        $key = $this->settings->array(Settings::ADNETWORK_CONNECTION)['api_key'] ?? null;
+        $connection = $this->settings->array(Settings::ADNETWORK_CONNECTION);
+        if (! empty($connection['disconnected'])) {
+            return null;
+        }
+        $key = $connection['api_key'] ?? null;
         $legacy = $this->settings->array(Settings::LIBERTY_ACCOUNT)['liberty_key'] ?? null;
 
         return ($key ?: config('adserver.adnetwork_api_key') ?: $legacy) ?: null;
@@ -135,6 +169,45 @@ class AdnetworkClient
         return array_values(array_filter((array) $response->json('units'), 'is_array'));
     }
 
+    /** @return array{publisher: array{name: string, email: string}, platforms: array<string, string>} */
+    public function me(): array
+    {
+        return $this->request(10)->get('/api/v1/publisher/me')->throw()->json();
+    }
+
+    /** @return list<array<string, mixed>> the publisher's apps/sites with their units */
+    public function sites(): array
+    {
+        return array_values((array) $this->request(10)->get('/api/v1/publisher/sites')->throw()->json('sites'));
+    }
+
+    /** @return array<string, mixed> the created app/site */
+    public function createSite(string $name, string $url, string $platform): array
+    {
+        return (array) $this->request(15)->post('/api/v1/publisher/sites', compact('name', 'url', 'platform'))->throw()->json('site');
+    }
+
+    /**
+     * @param  array<string, mixed>  $reward  reward_type, reward_amount, rewards_per_device_per_day
+     * @return array<string, mixed> the created unit (key ru_…)
+     */
+    public function createRewardedUnit(string $siteId, string $name, array $reward): array
+    {
+        return (array) $this->request(15)
+            ->post('/api/v1/publisher/sites/'.rawurlencode($siteId).'/units', ['name' => $name, 'format' => 'rewarded'] + $reward)
+            ->throw()->json('unit');
+    }
+
+    /** Asks the network to revoke this adserver's token. True when the network confirmed it. */
+    public function revokeToken(): bool
+    {
+        try {
+            return $this->request(5)->delete('/api/v1/connect/token')->successful();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     /** The legacy per-widget banner report (CSV) for one day. */
     public function bannerReportCsv(string $date): string
     {
@@ -162,7 +235,7 @@ class AdnetworkClient
 
     private function request(float $timeout): PendingRequest
     {
-        $base = rtrim((string) (config('adserver.adnetwork_internal_url') ?: $this->publicUrl()), '/');
+        $base = $this->baseUrlFor((string) $this->publicUrl());
 
         return Http::baseUrl($base)
             ->withToken((string) $this->apiKey())

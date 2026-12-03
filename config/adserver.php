@@ -19,6 +19,9 @@ return [
 
     'adnetwork_api_key' => env('ADNETWORK_API_KEY'),
 
+    // The network offered on the "Connect" button (any Liberty network works).
+    'adnetwork_default_url' => rtrim((string) env('ADNETWORK_DEFAULT_URL', 'https://adnetwork.greenrobot.com'), '/'),
+
     // Optional private address of the network (e.g. http://adnetwork:8080 in
     // the docker stack) for server-to-server calls. Defaults to ADNETWORK_URL.
     'adnetwork_internal_url' => rtrim((string) env('ADNETWORK_INTERNAL_URL', ''), '/') ?: null,

@@ -13,3 +13,11 @@ storage/framework/views/*
 database/*.sqlite
 tests
 .phpunit.cache
+
+# Runtime data never belongs in the image (keys, uploads, local dev files)
+storage/app/**
+!storage/app/.gitignore
+!storage/app/public/.gitignore
+!storage/app/private/.gitignore
+.env*
+!.env.example

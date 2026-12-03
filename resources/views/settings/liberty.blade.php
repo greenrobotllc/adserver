@@ -2,56 +2,69 @@
 
 @section('content')
 <div class="row g-4">
-    <div class="col-xl-5">
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                Connection
-                @if (! $status['configured'])
-                    <span class="badge text-bg-secondary">Not connected</span>
-                @elseif ($status['ok'])
-                    <span class="badge text-bg-success">Connected</span>
-                @else
-                    <span class="badge text-bg-danger">Problem</span>
-                @endif
-            </div>
-            <form method="POST" action="{{ route('liberty-network.update') }}" class="card-body">
-                @csrf @method('PUT')
-                @if ($status['configured'] && ! $status['ok'])
-                    <div class="alert alert-danger py-2">{{ $status['error'] }}</div>
-                @endif
-                <label class="form-label" for="url">Network URL</label>
-                <input class="form-control mb-3" type="url" id="url" name="url" value="{{ old('url', $url) }}" placeholder="https://network.example.com" required>
-                <label class="form-label" for="api_key">Publisher API key</label>
-                <input class="form-control mb-1" type="password" id="api_key" name="api_key" autocomplete="off" placeholder="{{ $hasKey ? '•••••••• (saved; leave empty to keep)' : 'paste the key' }}">
-                <div class="form-text mb-3">From the network's <em>Account</em> page. Stored encrypted, never shown again.</div>
-                <div class="d-flex gap-2">
-                    <button class="btn btn-primary">Save and test</button>
+    <div class="col-xl-6">
+        @if (! $status['configured'])
+            <div class="card border-primary">
+                <div class="card-body">
+                    <h2 class="h5">Connect to the Liberty Ad Network</h2>
+                    <p>Sign in (or sign up) on the network as a publisher and approve this adserver. That's all: no keys to copy.
+                        Then set up a game here and its rewarded ads fill from the network.</p>
+                    <form method="POST" action="{{ route('liberty-network.connect') }}" class="d-flex gap-2 flex-wrap">
+                        @csrf
+                        <input class="form-control" style="max-width: 320px" type="url" name="url" value="{{ old('url', $defaultUrl) }}" required aria-label="Network URL">
+                        <button class="btn btn-primary">Connect</button>
+                    </form>
+                    <div class="form-text">Any Liberty network works; <code>{{ $defaultUrl }}</code> is the default.</div>
                 </div>
+            </div>
+        @else
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    Connection
+                    @if ($status['ok'])<span class="badge text-bg-success">Connected</span>@else<span class="badge text-bg-danger">Problem</span>@endif
+                </div>
+                <div class="card-body">
+                    @unless ($status['ok'])<div class="alert alert-danger py-2">{{ $status['error'] }}</div>@endunless
+                    <p class="mb-1"><code>{{ $url }}</code></p>
+                    @if (! empty($connection['publisher']['email']))
+                        <p class="mb-3">Publisher account: <strong>{{ $connection['publisher']['email'] }}</strong></p>
+                    @endif
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a href="{{ route('games.create') }}" class="btn btn-primary">Set up a game</a>
+                        <form method="POST" action="{{ route('liberty-network.test') }}">@csrf<button class="btn btn-outline-secondary">Test again</button></form>
+                        <form method="POST" action="{{ route('liberty-network.disconnect') }}" data-confirm="Disconnect from the network? Rewarded zones stop filling from it.">
+                            @csrf @method('DELETE')<button class="btn btn-outline-danger">Disconnect</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        <details class="mt-3">
+            <summary class="small text-secondary">Advanced: connect with an API key instead</summary>
+            <form method="POST" action="{{ route('liberty-network.update') }}" class="card card-body mt-2">
+                @csrf @method('PUT')
+                <label class="form-label" for="url">Network URL</label>
+                <input class="form-control mb-3" type="url" id="url" name="url" value="{{ old('url', $url ?? $defaultUrl) }}" required>
+                <label class="form-label" for="api_key">Publisher API key</label>
+                <input class="form-control mb-1" type="password" id="api_key" name="api_key" autocomplete="off" placeholder="{{ $hasKey ? '•••••••• (saved; leave empty to keep)' : 'from the network’s Account page' }}">
+                <div class="form-text mb-3">Stored encrypted, never shown again.</div>
+                <div><button class="btn btn-outline-primary">Save and test</button></div>
             </form>
-            @if ($status['configured'])
-                <form method="POST" action="{{ route('liberty-network.test') }}" class="card-footer">
-                    @csrf
-                    <button class="btn btn-sm btn-outline-secondary">Test again</button>
-                </form>
-            @endif
-        </div>
+        </details>
     </div>
-    <div class="col-xl-7">
+    <div class="col-xl-6">
         <div class="card h-100">
-            <div class="card-header">How the two fit together</div>
+            <div class="card-header">How it works</div>
             <div class="card-body small">
-                <p>This adserver is a <strong>publisher</strong> on a <a href="https://github.com/greenrobotllc/adnetwork">Liberty Ad Network</a>.
-                    One API key lets it:</p>
-                <ul>
-                    <li>fill <strong>rewarded zones</strong> from the network server to server (your games only talk to this adserver);</li>
-                    <li>list your network <strong>units</strong> here, so you never copy ids;</li>
-                    <li>import <strong>revenue</strong> hourly: rewarded per unit (for eCPM ordering) and banner RPM (for zone weights).</li>
-                </ul>
-                <ol class="mb-0">
-                    <li>On the network: sign in, add your game under <em>Sites / Apps</em> (platform macOS, iOS, …) and create an ad unit with format <em>Rewarded</em>.</li>
-                    <li>On the network's <em>Account</em> page: create an API key; paste it here with the network's URL.</li>
-                    <li>Below: add the unit to a rewarded zone. Put the zone key (<code>rz_…</code>) in your game.</li>
+                <ol class="mb-2">
+                    <li><strong>Connect</strong> this adserver to a Liberty network (one click, you approve on the network).</li>
+                    <li><strong>Set up a game</strong>: creates the app and a rewarded ad unit on the network and a rewarded zone here.</li>
+                    <li>Put the zone key (<code>rz_…</code>) in your game with the <a href="https://github.com/greenrobotllc/liberty-ads-sdk">LibertyAds SDK</a>.</li>
                 </ol>
+                <p class="mb-0">The network reviews new apps before serving its ads; meanwhile, or whenever it has nothing,
+                    the zone falls back to your house ads. Earnings are imported hourly. AdMob units can be added too
+                    (iOS/Android) from the <a href="{{ route('admob.edit') }}">AdMob</a> page.</p>
             </div>
         </div>
     </div>

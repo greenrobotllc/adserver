@@ -31,6 +31,9 @@ encrypted provider credentials, tested serving path. MoPub support was removed (
 
 ## Installation
 
+**Coolify (recommended):** the repository includes a `docker-compose.yml` for Coolify's Docker Compose build pack
+(app, queue worker, scheduler, MySQL). See [docs/coolify.md](docs/coolify.md). Manual install:
+
 ```bash
 git clone https://github.com/greenrobotllc/adserver.git && cd adserver
 composer install --no-dev --optimize-autoloader
@@ -98,10 +101,10 @@ weighted by RPM (weights are recalculated after each report refresh and whenever
 A *rewarded zone* is what a game asks for when the player chooses to watch an ad for an in-game reward. Each zone
 holds a waterfall of sources, tried in order until one has an ad:
 
-1. **Liberty Ad Network**: asked server to server with your publisher API key (1.5 s timeout, then the next source).
+1. **Liberty Ad Network**: asked server to server over your connection (1.5 s timeout, then the next source).
 2. **House / cross-promotion ads**: a video or image you upload here, e.g. a trailer for another of your games.
-3. **Client SDK networks** (iOS/Android only): the app is told to show e.g. AdMob itself. Never offered on macOS,
-   where no major network has an SDK.
+3. **AdMob and other client SDK networks** (iOS/Android only): the app is told to show the network's ad itself. Never
+   offered on macOS, where no major network has an SDK.
 
 Zones can also order their sources by measured eCPM (revenue is imported from the network every hour by
 `adserver:sync-rewarded`). The server measures viewing time itself, makes every impression single use, caps rewards per
@@ -118,21 +121,29 @@ try await ad.load()
 if case .rewarded(let r) = try await ad.present() { coins += r.amount }
 ```
 
-### Connecting a Liberty network
+### Rewarded ads in three steps
 
-One connection, made on the *Liberty Network* page, powers everything between the two apps: rewarded mediation,
-the unit lists, the hourly rewarded revenue import and the banner RPM import.
+1. **Connect.** *Liberty Network* → **Connect**. You go to the network
+   ([adnetwork.greenrobot.com](https://adnetwork.greenrobot.com) by default; any Liberty network works), sign in or sign
+   up, approve this adserver, and come back connected. No keys to copy: the network issues this adserver its own token,
+   which you can revoke on either side.
+2. **Set up a game.** *Rewarded Zones* → **Set up a game**: name, platform (macOS, iOS, Android, Windows, web), store URL
+   and reward. This creates the app and a rewarded ad unit on the network through its API, and a rewarded zone here
+   whose waterfall starts with that unit.
+3. **Ship it.** Put the zone key (`rz_…`) in your game with the LibertyAds SDK. *Request a test ad* on the zone page
+   shows which source fills.
 
-1. On the network: sign up as a publisher, add your game as a site (platform macOS, iOS, …), create an ad unit with
-   format *Rewarded*, and create an API key on the Account page.
-2. Here: *Liberty Network* → network URL + API key → *Save and test*. The page then shows the connection status and
-   every unit you have on the network.
-3. Add a rewarded unit to a zone straight from that list (or from the zone's *Add a source*). Banner units can be
-   added as *Liberty Ads* the same way.
-4. On the zone page, *Request a test ad* shows which source fills and previews the creative.
+The network reviews new apps before it serves them; until then (and whenever it has nothing) the zone falls back to
+your house ads. The same connection powers the unit lists, the hourly rewarded revenue import and the banner RPM import.
+Prefer keys? *Advanced: connect with an API key* still works.
 
-The [ad-stack](https://github.com/greenrobotllc/ad-stack) repository runs both apps on one server with Docker, Caddy
-(automatic HTTPS), MySQL and Redis.
+### AdMob
+
+On iOS and Android, AdMob rewarded units can sit in the same waterfall. Paste your Google OAuth client on *Google API*
+(with the AdMob API enabled for that project), connect your Google account on the **AdMob** page, and add your AdMob
+rewarded units to zones. Apps that run the Google Mobile Ads SDK receive them as client-side sources; Mac games never do,
+since AdMob has no macOS SDK. Earnings are imported hourly so zones can order sources by eCPM. (The AdMob API cannot
+create apps or ad units; create those in the AdMob console.)
 
 ## Providers
 

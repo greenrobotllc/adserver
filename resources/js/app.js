@@ -36,6 +36,26 @@ document.addEventListener('change', (event) => {
     select.form.action = /^[0-9]+$/.test(id) ? select.dataset.formAction.replace('__ID__', id) : '';
 });
 
+// Game setup: hide the "new app" fields when an existing app is picked.
+const appPicker = document.querySelector('select[data-toggle-new-app]');
+const newApp = document.querySelector('[data-new-app]');
+if (appPicker && newApp) {
+    const sync = () => {
+        const existing = appPicker.value !== '';
+        newApp.hidden = existing;
+        // Hidden fields are disabled too, so they are neither validated nor submitted.
+        newApp.querySelectorAll('input, select').forEach((field) => { field.disabled = existing; });
+    };
+    appPicker.addEventListener('change', sync);
+    sync();
+}
+
+// <a data-auto-follow> is followed right away (Connect hand-off to the network).
+const autoFollow = document.querySelector('a[data-auto-follow]');
+if (autoFollow) {
+    setTimeout(() => autoFollow.click(), 50);
+}
+
 // Copy buttons: <button data-copy-target="#id">
 document.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-copy-target]');
