@@ -17,6 +17,8 @@ class GoogleOAuthController extends Controller
 {
     public const STATE_KEY = 'google_oauth_state';
 
+    public const RETURN_KEY = 'google_oauth_return';
+
     public function connect(Request $request, GoogleClientFactory $google): RedirectResponse
     {
         $client = $google->make();
@@ -25,6 +27,9 @@ class GoogleOAuthController extends Controller
                 ->withErrors(['data' => 'Save your Google OAuth client JSON first.']);
         }
 
+        if ($request->input('return') === 'admob') {
+            $request->session()->put(self::RETURN_KEY, 'admob');
+        }
         $state = Str::random(40);
         $request->session()->put(self::STATE_KEY, $state);
         $client->setState($state);
@@ -69,8 +74,9 @@ class GoogleOAuthController extends Controller
         }
 
         $google->storeToken($token);
+        $return = $request->session()->pull(self::RETURN_KEY) === 'admob' ? 'admob.edit' : 'refresh.show';
 
-        return redirect()->route('refresh.show')->with('status', 'Google account connected.');
+        return redirect()->route($return)->with('status', 'Google account connected.');
     }
 
     public function disconnect(GoogleClientFactory $google): RedirectResponse

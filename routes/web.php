@@ -13,6 +13,8 @@ use App\Http\Controllers\GoogleOAuthController;
 use App\Http\Controllers\ProviderAccountController;
 use App\Http\Controllers\RefreshController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\Rewarded\AdmobController;
+use App\Http\Controllers\Rewarded\GameSetupController;
 use App\Http\Controllers\Rewarded\LibertyConnectionController;
 use App\Http\Controllers\Rewarded\RewardedSourceController;
 use App\Http\Controllers\Rewarded\RewardedZoneController;
@@ -75,6 +77,13 @@ Route::middleware(['auth', 'timezone'])->group(function () {
     Route::get('liberty-network', [LibertyConnectionController::class, 'edit'])->name('liberty-network.edit');
     Route::put('liberty-network', [LibertyConnectionController::class, 'update'])->name('liberty-network.update');
     Route::post('liberty-network/test', [LibertyConnectionController::class, 'test'])->name('liberty-network.test');
+    Route::post('liberty-network/connect', [LibertyConnectionController::class, 'connect'])->name('liberty-network.connect');
+    Route::get('liberty-network/callback', [LibertyConnectionController::class, 'callback'])->name('liberty-network.callback');
+    Route::delete('liberty-network', [LibertyConnectionController::class, 'disconnect'])->name('liberty-network.disconnect');
+    Route::get('admob', [AdmobController::class, 'edit'])->name('admob.edit');
+    Route::post('admob/sources', [AdmobController::class, 'add'])->name('admob.add');
+    Route::get('rewarded-zones/setup', [GameSetupController::class, 'create'])->name('games.create');
+    Route::post('rewarded-zones/setup', [GameSetupController::class, 'store'])->name('games.store');
 
     // Weights / provider reports
     Route::post('weights/recalculate', [WeightController::class, 'store'])->name('weights.recalculate');

@@ -24,6 +24,7 @@
                     ['ads.liberty.index', 'Liberty Ads', 'ads.liberty.*'],
                     ['ads.custom.index', 'Custom / Other Ads', 'ads.custom.*'],
                     ['liberty-network.edit', 'Liberty Network', 'liberty-network.*'],
+                    ['admob.edit', 'AdMob (rewarded)', 'admob.*'],
                     ['google.console.edit', 'Google API', 'google.console.*'],
                     ['api-token.show', 'API Token', 'api-token.*'],
                     ['timezone.edit', 'Timezone', 'timezone.*'],

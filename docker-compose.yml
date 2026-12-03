@@ -1,0 +1,97 @@
+# GreenRobot Adserver on Coolify (Docker Compose build pack) or any Docker host. See docs/coolify.md.
+#
+# Coolify fills the SERVICE_* variables: SERVICE_FQDN_APP_8080 gives the app a domain
+# (Traefik proxies it to port 8080), SERVICE_USER_/SERVICE_PASSWORD_ generate database
+# credentials once and keep them.
+
+x-app: &app
+  build: .
+  restart: unless-stopped
+  volumes:
+    - storage:/app/storage
+  environment: &env
+    APP_NAME: ${APP_NAME:-GreenRobot Adserver}
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_URL: ${SERVICE_FQDN_APP:-http://localhost:8080}
+    APP_KEY: ${APP_KEY:-}
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: mysql
+    DB_HOST: mysql
+    DB_PORT: "3306"
+    DB_DATABASE: ${DB_DATABASE:-adserver}
+    DB_USERNAME: ${SERVICE_USER_MYSQL:-adserver}
+    DB_PASSWORD: ${SERVICE_PASSWORD_MYSQL:-change-me}
+    SESSION_DRIVER: database
+    SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    FILESYSTEM_DISK: ${FILESYSTEM_DISK:-public}
+    # The app is only reached through Coolify's proxy.
+    TRUSTED_PROXIES: "*"
+    MAIL_MAILER: ${MAIL_MAILER:-log}
+    MAIL_HOST: ${MAIL_HOST:-}
+    MAIL_PORT: ${MAIL_PORT:-587}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-noreply@example.com}
+    ADNETWORK_DEFAULT_URL: ${ADNETWORK_DEFAULT_URL:-https://adnetwork.greenrobot.com}
+    GOOGLE_OAUTH_REDIRECT_URI: ${GOOGLE_OAUTH_REDIRECT_URI:-}
+
+services:
+  app:
+    <<: *app
+    command: ["app"]
+    environment:
+      <<: *env
+      SERVICE_FQDN_APP_8080: ""
+      RUN_MIGRATIONS: "true"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "grep -aq 'queue:work' /proc/1/cmdline"]
+      interval: 30s
+
+  scheduler:
+    <<: *app
+    command: ["scheduler"]
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "grep -aq 'schedule:work' /proc/1/cmdline"]
+      interval: 30s
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-adserver}
+      MYSQL_USER: ${SERVICE_USER_MYSQL:-adserver}
+      MYSQL_PASSWORD: ${SERVICE_PASSWORD_MYSQL:-change-me}
+      MYSQL_ROOT_PASSWORD: ${SERVICE_PASSWORD_MYSQLROOT:-change-me-too}
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  storage: {}
+  mysql: {}

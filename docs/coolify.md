@@ -1,0 +1,59 @@
+# Deploying GreenRobot Adserver with Coolify
+
+The repository ships a `docker-compose.yml` made for Coolify's **Docker Compose** build pack:
+the app (FrankenPHP on port 8080), a queue worker, the scheduler and MySQL 8.4, with health
+checks and persistent volumes. Migrations run on every deploy.
+
+## 1. Create the resource
+
+1. In Coolify: **+ New → Public repository** (or your fork through the GitHub app).
+   Repository `https://github.com/greenrobotllc/adserver`, branch `master`.
+2. **Build pack: Docker Compose**, compose file `/docker-compose.yml`.
+3. On the **app** service, set the domain (e.g. `https://ads.example.com`). Coolify issues the TLS
+   certificate and routes it to port 8080. The other services need no domain.
+
+## 2. Environment variables
+
+Coolify generates the database user and passwords (`SERVICE_USER_MYSQL`, `SERVICE_PASSWORD_MYSQL`,
+`SERVICE_PASSWORD_MYSQLROOT`) and `APP_URL` from the domain. Set these yourself:
+
+| Variable | |
+| --- | --- |
+| `APP_KEY` | Recommended. Generate with `echo "base64:$(openssl rand -base64 32)"`. If empty, one is created on first start and kept in the storage volume (`storage/app/.app_key`): back it up, it encrypts stored credentials. |
+| `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | Password reset and notifications (`log` by default). |
+| `ADNETWORK_DEFAULT_URL` | Network offered on the one-click *Connect* button (default `https://adnetwork.greenrobot.com`). |
+| `GOOGLE_OAUTH_REDIRECT_URI` | Only if your Google OAuth client uses a different redirect than `https://<domain>/refresh`. |
+| `REWARD_CALLBACKS_ALLOW_PRIVATE` | Keep `false` in production (reward callbacks may only reach public https addresses). |
+
+## 3. Deploy
+
+Press **Deploy**. The app container runs `php artisan migrate --force` before it starts serving;
+the worker and scheduler start once the app is healthy.
+
+## 4. Create the admin
+
+In Coolify, open the **app** service → **Terminal**, then:
+
+```bash
+php artisan adserver:make-admin you@example.com --generate
+```
+
+## After the first deploy
+
+1. Sign in at `https://<domain>/login` with the admin from step 4.
+2. **Liberty Network** → **Connect**: you are sent to the network to sign in or sign up and approve; you come back connected.
+3. **Rewarded Zones** → **Set up a game**: creates the app and a rewarded unit on the network and a zone here. Put the zone key in your game.
+4. Optional: **Google API** (paste the OAuth client JSON; enable the AdSense and AdMob APIs for that Google Cloud project), then **AdMob** to add AdMob rewarded units for iOS/Android.
+
+## Backups
+
+The data lives in two volumes: `mysql` (database) and `storage` (uploaded creatives, the generated
+`APP_KEY`). Add a Coolify **Scheduled task** on the `mysql` service, e.g. daily
+`sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction $MYSQL_DATABASE | gzip > /var/lib/mysql/backup-$(date +%F).sql.gz'`,
+and copy backups off the server (or use a Coolify-managed MySQL resource with S3 backups instead of the
+bundled one: remove the `mysql` service and set `DB_HOST`, `DB_USERNAME`, `DB_PASSWORD`).
+
+## Without Coolify
+
+The same file works with plain Docker: `docker compose up -d --build`, after setting the variables
+above in a `.env` next to it and publishing port 8080 behind your own TLS proxy.

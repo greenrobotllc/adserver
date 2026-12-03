@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\RewardedSourceType;
 use App\Models\RewardedSource;
+use App\Services\Admob\AdmobClient;
 use App\Services\Rewarded\AdnetworkClient;
 use App\Services\Rewarded\RewardedStats;
 use Illuminate\Console\Command;
@@ -17,19 +18,21 @@ class SyncRewardedStats extends Command
 {
     protected $signature = 'adserver:sync-rewarded {--date= : UTC date (default: today and yesterday)}';
 
-    protected $description = 'Import rewarded stats and revenue from the Liberty ad network';
+    protected $description = 'Import rewarded stats and revenue from the Liberty ad network and AdMob';
 
-    public function handle(AdnetworkClient $network, RewardedStats $stats): int
+    public function handle(AdnetworkClient $network, AdmobClient $admob, RewardedStats $stats): int
     {
-        if (! $network->configured()) {
-            $this->info('Liberty network not configured; nothing to sync.');
-
-            return self::SUCCESS;
-        }
-
         $dates = $this->option('date')
             ? [(string) $this->option('date')]
             : [now('UTC')->subDay()->toDateString(), now('UTC')->toDateString()];
+
+        $this->syncAdmob($admob, $stats, $dates);
+
+        if (! $network->configured()) {
+            $this->info('Liberty network not configured; nothing more to sync.');
+
+            return self::SUCCESS;
+        }
 
         $sources = RewardedSource::query()->where('type', RewardedSourceType::Liberty->value)->get()
             ->groupBy('network_unit_key');
@@ -56,5 +59,30 @@ class SyncRewardedStats extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** @param list<string> $dates */
+    private function syncAdmob(AdmobClient $admob, RewardedStats $stats, array $dates): void
+    {
+        $sources = RewardedSource::query()->where('client_network', 'admob')->get()->groupBy('client_unit_id');
+        if ($sources->isEmpty() || ! $admob->ready()) {
+            return;
+        }
+        try {
+            $account = $admob->account();
+            foreach ($dates as $date) {
+                foreach ($admob->rewardedEarnings((string) $account, $date) as $unitId => $row) {
+                    foreach ($sources->get($unitId, []) as $source) {
+                        $stats->set($source->rewarded_zone_id, $source->id, $date, [
+                            'completions' => $row['impressions'],
+                            'revenue_micros' => $row['revenue_micros'],
+                        ]);
+                    }
+                }
+            }
+            $this->info('AdMob earnings imported.');
+        } catch (Throwable $e) {
+            $this->warn('AdMob import failed: '.$e->getMessage());
+        }
     }
 }

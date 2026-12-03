@@ -135,6 +135,45 @@ class AdnetworkClient
         return array_values(array_filter((array) $response->json('units'), 'is_array'));
     }
 
+    /** @return array{publisher: array{name: string, email: string}, platforms: array<string, string>} */
+    public function me(): array
+    {
+        return $this->request(10)->get('/api/v1/publisher/me')->throw()->json();
+    }
+
+    /** @return list<array<string, mixed>> the publisher's apps/sites with their units */
+    public function sites(): array
+    {
+        return array_values((array) $this->request(10)->get('/api/v1/publisher/sites')->throw()->json('sites'));
+    }
+
+    /** @return array<string, mixed> the created app/site */
+    public function createSite(string $name, string $url, string $platform): array
+    {
+        return (array) $this->request(15)->post('/api/v1/publisher/sites', compact('name', 'url', 'platform'))->throw()->json('site');
+    }
+
+    /**
+     * @param  array<string, mixed>  $reward  reward_type, reward_amount, rewards_per_device_per_day
+     * @return array<string, mixed> the created unit (key ru_…)
+     */
+    public function createRewardedUnit(string $siteId, string $name, array $reward): array
+    {
+        return (array) $this->request(15)
+            ->post('/api/v1/publisher/sites/'.rawurlencode($siteId).'/units', ['name' => $name, 'format' => 'rewarded'] + $reward)
+            ->throw()->json('unit');
+    }
+
+    /** Asks the network to revoke this adserver's token (best effort). */
+    public function revokeToken(): void
+    {
+        try {
+            $this->request(5)->delete('/api/v1/connect/token');
+        } catch (Throwable) {
+            // The local connection is removed either way.
+        }
+    }
+
     /** The legacy per-widget banner report (CSV) for one day. */
     public function bannerReportCsv(string $date): string
     {

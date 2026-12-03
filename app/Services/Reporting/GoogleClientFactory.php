@@ -12,7 +12,20 @@ use Google\Service\Adsense;
  */
 class GoogleClientFactory
 {
+    public const ADMOB_SCOPES = [
+        'https://www.googleapis.com/auth/admob.readonly',
+        'https://www.googleapis.com/auth/admob.report',
+    ];
+
     public function __construct(private Settings $settings) {}
+
+    /** True when the stored Google token was granted the AdMob scopes (older connections were AdSense only). */
+    public function hasAdmobScope(): bool
+    {
+        $scope = (string) ($this->settings->array(Settings::GOOGLE_TOKEN)['scope'] ?? '');
+
+        return str_contains($scope, 'admob.readonly') && str_contains($scope, 'admob.report');
+    }
 
     public function isConfigured(): bool
     {
@@ -44,6 +57,8 @@ class GoogleClientFactory
         $client->setAuthConfig($secrets);
         $client->setRedirectUri($this->redirectUri());
         $client->addScope(Adsense::ADSENSE_READONLY);
+        // AdMob: list apps/ad units and read earnings (rewarded units in rewarded zones).
+        $client->addScope(self::ADMOB_SCOPES);
         $client->setAccessType('offline');
         $client->setPrompt('consent');
         $client->setIncludeGrantedScopes(true);

@@ -6,8 +6,13 @@ Each zone tries its sources in order (the Liberty network, your own house / cros
 client SDK networks) and serves the first that has an ad. Games use the
 <a href="https://github.com/greenrobotllc/liberty-ads-sdk">LibertyAds SDK</a> (Swift for macOS/iOS, JavaScript for web and Capacitor).</p>
 
+<div class="d-flex gap-2 mb-3">
+    <a href="{{ route('games.create') }}" class="btn btn-primary">Set up a game</a>
+    <span class="align-self-center small text-secondary">creates the app and rewarded unit on your Liberty network and a zone here, in one step.</span>
+</div>
+
 <div class="card mb-4">
-    <div class="card-header">New rewarded zone</div>
+    <div class="card-header">New rewarded zone (manual)</div>
     <form method="POST" action="{{ route('rewarded-zones.store') }}" class="card-body">
         @csrf
         @include('rewarded._zone_fields')
