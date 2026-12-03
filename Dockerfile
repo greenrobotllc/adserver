@@ -2,7 +2,7 @@
 # Used by the combined stack (github.com/greenrobotllc/ad-stack) or on its own:
 #   docker build -t adserver . && docker run --env-file .env -p 8080:8080 adserver
 
-FROM node:22-alpine AS assets
+FROM node:25-alpine AS assets
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
