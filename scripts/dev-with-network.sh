@@ -28,7 +28,7 @@ done
 NET_DIR="$(cd "$NET_DIR" && pwd)"
 
 for port in "$NET_PORT" "$SRV_PORT"; do
-  if curl -s -o /dev/null --max-time 1 "http://127.0.0.1:$port/"; then
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
     echo "Port $port is already in use: stop that server or set NET_PORT / SRV_PORT" >&2
     exit 1
   fi
@@ -59,13 +59,13 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-wait_up() { # url pid
+wait_up() { # url pid log
   for _ in $(seq 1 60); do
-    kill -0 "$2" 2>/dev/null || { echo "The server for $1 exited before it was ready" >&2; exit 1; }
+    kill -0 "$2" 2>/dev/null || { echo "The server for $1 exited before it was ready; see $3" >&2; exit 1; }
     curl -fsS -o /dev/null "$1/up" 2>/dev/null && return 0
     sleep 0.5
   done
-  echo "Server at $1 did not start" >&2
+  echo "Server at $1 did not start; see $3" >&2
   exit 1
 }
 
@@ -73,28 +73,34 @@ wait_up() { # url pid
 prepare "$NET_DIR"
 export DB_DATABASE="$NET_DIR/database/dev.sqlite" APP_URL="$NET_URL"
 KEY_FILE="$NET_DIR/storage/app/dev-publisher-api-key"
+NET_LOG="$NET_DIR/storage/logs/dev-server.log"
+NET_RESEEDED=false
 if $KEEP && [[ -f "$KEY_FILE" ]]; then
   php artisan migrate --force --quiet
 else
+  $KEEP && echo "No saved network API key, so both demo databases are reseeded"
   echo "lan_$(openssl rand -hex 20)" > "$KEY_FILE"
   DEMO_PUBLISHER_API_KEY="$(cat "$KEY_FILE")" php artisan migrate:fresh --seed --force --quiet
+  NET_RESEEDED=true
 fi
-PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port="$NET_PORT" --no-reload >/dev/null 2>&1 &
+PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port="$NET_PORT" --no-reload >"$NET_LOG" 2>&1 &
 pids+=($!)
-wait_up "$NET_URL" "$!"
+wait_up "$NET_URL" "$!" "$NET_LOG"
 
 # --- Adserver ----------------------------------------------------------------
 prepare "$SRV_DIR"
 [[ -f public/build/manifest.json ]] || { npm ci --no-audit --no-fund --silent && npm run build --silent; }
 export DB_DATABASE="$SRV_DIR/database/dev.sqlite" APP_URL="$SRV_URL" ADNETWORK_URL="$NET_URL"
-if $KEEP; then
+SRV_LOG="$SRV_DIR/storage/logs/dev-server.log"
+# A reseeded network issued a new API key, so the adserver must be reseeded to store it.
+if $KEEP && ! $NET_RESEEDED; then
   php artisan migrate --force --quiet
 else
   DEMO_ADNETWORK_URL="$NET_URL" DEMO_ADNETWORK_API_KEY="$(cat "$KEY_FILE")" php artisan migrate:fresh --seed --force --quiet
 fi
-PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port="$SRV_PORT" --no-reload >/dev/null 2>&1 &
+PHP_CLI_SERVER_WORKERS=4 php artisan serve --host=127.0.0.1 --port="$SRV_PORT" --no-reload >"$SRV_LOG" 2>&1 &
 pids+=($!)
-wait_up "$SRV_URL" "$!"
+wait_up "$SRV_URL" "$!" "$SRV_LOG"
 
 ZONE="$(sqlite3 "$SRV_DIR/database/dev.sqlite" "select public_key from rewarded_zones order by id limit 1" 2>/dev/null || true)"
 cat <<EOF
@@ -104,6 +110,7 @@ cat <<EOF
   Password for every demo account: password
 
   Rewarded zone key: ${ZONE:-see Rewarded Zones}
+  Server logs: storage/logs/dev-server.log in each app
 EOF
 SDK_DIR="$SRV_DIR/../liberty-ads-sdk"
 if [[ -f "$SDK_DIR/examples/web/index.html" ]]; then
