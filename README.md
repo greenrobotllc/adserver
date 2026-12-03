@@ -9,11 +9,11 @@ For iOS: https://github.com/greenrobotllc/adserver-ios-sdk
 
 For Android: https://github.com/greenrobotllc/adserver-android-sdk
 
-![Screenshot 1](https://raw.githubusercontent.com/greenrobotllc/adserver/master/sampleimages/image1.png)
-![Screenshot 2](https://raw.githubusercontent.com/greenrobotllc/adserver/master/sampleimages/image2.png)
-![Screenshot 3](https://raw.githubusercontent.com/greenrobotllc/adserver/master/sampleimages/image3.png)
-![Screenshot 4](https://raw.githubusercontent.com/greenrobotllc/adserver/master/sampleimages/image4.png)
-![Screenshot 5](https://raw.githubusercontent.com/greenrobotllc/adserver/master/sampleimages/image5.png)
+![Rewarded zone with its waterfall and a test fill](sampleimages/rewarded-zone.png)
+
+| Dashboard | Liberty network connection |
+| --- | --- |
+| ![Dashboard](sampleimages/dashboard.png) | ![Liberty network](sampleimages/liberty-network.png) |
 
 
 ## Status
@@ -65,6 +65,14 @@ Then sign in at `https://your-host/login`.
    delete the old `config/google_client_secrets.json`, then *Refresh Reports > Connect Google account*.
 5. Generate a new token under *API Token* and update any client of the RPM API (old tokens no longer work).
 
+### Try it locally with the network
+
+The fastest way to see everything working together is
+[ad-stack](https://github.com/greenrobotllc/ad-stack)'s `scripts/dev.sh`: with `adserver`, `adnetwork` and
+`ad-stack` checked out side by side, it starts both apps (network on :8001, adserver on :8002), seeds demo
+accounts, connects the adserver to the network and creates a rewarded zone whose waterfall is the network
+first and a house ad second. Sign in as `admin@example.com` / `password` and press *Request a test ad*.
+
 ### Development
 
 ```bash
@@ -112,10 +120,16 @@ if case .rewarded(let r) = try await ad.present() { coins += r.amount }
 
 ### Connecting a Liberty network
 
-1. On the network: sign up as a publisher, add your game as a site (platform macOS, iOS, …), create a *Rewarded* ad unit,
-   and create an API key on the Account page.
-2. Here: *Liberty Network* page → network URL + API key → *Test connection*.
-3. Add the unit to a rewarded zone as a *Liberty Ad Network* source (picked from a list).
+One connection, made on the *Liberty Network* page, powers everything between the two apps: rewarded mediation,
+the unit lists, the hourly rewarded revenue import and the banner RPM import.
+
+1. On the network: sign up as a publisher, add your game as a site (platform macOS, iOS, …), create an ad unit with
+   format *Rewarded*, and create an API key on the Account page.
+2. Here: *Liberty Network* → network URL + API key → *Save and test*. The page then shows the connection status and
+   every unit you have on the network.
+3. Add a rewarded unit to a zone straight from that list (or from the zone's *Add a source*). Banner units can be
+   added as *Liberty Ads* the same way.
+4. On the zone page, *Request a test ad* shows which source fills and previews the creative.
 
 The [ad-stack](https://github.com/greenrobotllc/ad-stack) repository runs both apps on one server with Docker, Caddy
 (automatic HTTPS), MySQL and Redis.
@@ -125,8 +139,10 @@ The [ad-stack](https://github.com/greenrobotllc/ad-stack) repository runs both a
 - **AdSense / AdMob**: RPM per ad unit and per country via the AdSense Management API v2 (OAuth).
   The OAuth redirect URI is `{APP_URL}/refresh` unless `GOOGLE_OAUTH_REDIRECT_URI` is set.
 - **LifeStreet Media**: RPM via the LifeStreet reporting API (login stored encrypted).
-- **Liberty**: the self-hosted [adnetwork](https://github.com/greenrobotllc/adnetwork). Set `ADNETWORK_URL`;
-  ads are served as an iframe sized to the zone and reports are pulled from `/api/publisher_reports`.
+- **Liberty**: the self-hosted [adnetwork](https://github.com/greenrobotllc/adnetwork), connected on the
+  *Liberty Network* page (or `ADNETWORK_URL` + `ADNETWORK_API_KEY`). Banner ads are served as an iframe sized to the
+  zone, and their RPM is imported hourly over the same connection. Installs that saved a key on the old dashboard
+  card keep working.
 - **Custom / other networks**: any HTML/JS with a manually maintained RPM, which can also be pushed through the
   token-authenticated API (`POST /api/custom-ads/{slug}/rpm`, see *API Token* in the admin).
 - **MoPub**: MoPub was shut down by AppLovin in 2022. It has been removed from serving and from the admin UI.

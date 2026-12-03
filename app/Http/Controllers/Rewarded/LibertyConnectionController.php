@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Rewarded;
 
 use App\Http\Controllers\Controller;
+use App\Models\RewardedSource;
+use App\Models\RewardedZone;
 use App\Services\Rewarded\AdnetworkClient;
 use App\Services\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Throwable;
 
 /**
  * Connects this adserver to a Liberty ad network with a publisher API key.
@@ -21,11 +22,13 @@ class LibertyConnectionController extends Controller
             'title' => 'Liberty network',
             'url' => $network->publicUrl(),
             'hasKey' => $network->apiKey() !== null,
-            'units' => session('units'),
+            'status' => $network->status(),
+            'zones' => RewardedZone::query()->orderBy('name')->get(),
+            'usedUnits' => RewardedSource::query()->whereNotNull('network_unit_key')->with('zone')->get()->groupBy('network_unit_key'),
         ]);
     }
 
-    public function update(Request $request, Settings $settings): RedirectResponse
+    public function update(Request $request, Settings $settings, AdnetworkClient $network): RedirectResponse
     {
         $data = $request->validate([
             'url' => ['required', 'url:https,http', 'max:255'],
@@ -37,17 +40,19 @@ class LibertyConnectionController extends Controller
             'api_key' => ($data['api_key'] ?? null) ?: ($current['api_key'] ?? null),
         ]);
 
-        return back()->with('status', 'Liberty network connection saved.');
+        $status = $network->status(fresh: true);
+
+        return $status['ok']
+            ? back()->with('status', 'Connected to the Liberty network.')
+            : back()->withErrors(['connection' => 'Saved, but: '.$status['error']]);
     }
 
     public function test(AdnetworkClient $network): RedirectResponse
     {
-        try {
-            $units = $network->units();
-        } catch (Throwable $e) {
-            return back()->withErrors(['connection' => 'Connection failed: '.$e->getMessage()]);
-        }
+        $status = $network->status(fresh: true);
 
-        return back()->with('status', 'Connected: the network lists '.count($units).' ad unit(s).')->with('units', $units);
+        return $status['ok']
+            ? back()->with('status', 'Connected: the network lists '.count($status['units']).' ad unit(s).')
+            : back()->withErrors(['connection' => $status['error']]);
     }
 }

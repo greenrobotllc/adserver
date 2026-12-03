@@ -13,14 +13,14 @@ use Illuminate\Http\Request;
  */
 class ProviderAccountController extends Controller
 {
-    public const PROVIDERS = ['adsense', 'lsm', 'liberty'];
+    // Liberty is connected on its own page (LibertyConnectionController).
+    public const PROVIDERS = ['adsense', 'lsm'];
 
     public function update(Request $request, Settings $settings, string $provider): RedirectResponse
     {
         match ($provider) {
             'adsense' => $this->adsense($request, $settings),
             'lsm' => $this->lsm($request, $settings),
-            'liberty' => $this->liberty($request, $settings),
         };
 
         return redirect()->route('dashboard')->with('status', 'Account settings saved.');
@@ -46,20 +46,6 @@ class ProviderAccountController extends Controller
         $settings->put(Settings::LSM_ACCOUNT, [
             'email' => (string) ($data['lsm_email'] ?? ''),
             'pass' => filled($data['lsm_pass'] ?? null) ? $data['lsm_pass'] : ($current['pass'] ?? ''),
-        ]);
-    }
-
-    private function liberty(Request $request, Settings $settings): void
-    {
-        $data = $request->validate([
-            'liberty_id' => ['nullable', 'string', 'max:100'],
-            'liberty_key' => ['nullable', 'string', 'max:255'],
-        ]);
-
-        $current = $settings->array(Settings::LIBERTY_ACCOUNT);
-        $settings->put(Settings::LIBERTY_ACCOUNT, [
-            'liberty_id' => (string) ($data['liberty_id'] ?? ''),
-            'liberty_key' => filled($data['liberty_key'] ?? null) ? $data['liberty_key'] : ($current['liberty_key'] ?? ''),
         ]);
     }
 }

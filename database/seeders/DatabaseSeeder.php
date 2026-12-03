@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             AdProvidersTableSeeder::class,
             NetworkRpmSeeder::class,
             AdZoneSeeder::class,
+            DemoSeeder::class, // local only
         ]);
     }
 }

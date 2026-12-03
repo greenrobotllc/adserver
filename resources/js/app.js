@@ -27,6 +27,13 @@ document.addEventListener('submit', (event) => {
     }
 });
 
+// A <select data-form-action> sets its form's action (e.g. "add this unit to zone X").
+document.addEventListener('change', (event) => {
+    if (event.target.matches?.('select[data-form-action]')) {
+        event.target.form.action = event.target.value;
+    }
+});
+
 // Copy buttons: <button data-copy-target="#id">
 document.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-copy-target]');

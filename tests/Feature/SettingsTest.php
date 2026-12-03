@@ -41,7 +41,7 @@ class SettingsTest extends TestCase
         $this->actingAs(User::factory()->create());
 
         $this->put('/accounts/lsm', ['lsm_email' => 'me@example.com', 'lsm_pass' => 'hunter2-secret'])->assertRedirect(route('dashboard'));
-        $this->put('/accounts/liberty', ['liberty_id' => '7', 'liberty_key' => 'liberty-secret-key'])->assertRedirect();
+        $this->put(route('liberty-network.update'), ['url' => 'https://network.test', 'api_key' => 'liberty-secret-key-0123456789'])->assertRedirect();
         $this->put('/accounts/adsense', ['adsense_pub' => 'pub-1234567890'])->assertRedirect();
 
         foreach (ProviderSetting::pluck('config') as $raw) {

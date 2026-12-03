@@ -66,6 +66,7 @@ Route::middleware(['auth', 'timezone'])->group(function () {
 
     // Rewarded zones (waterfall of Liberty network, house ads, client SDK networks)
     Route::resource('rewarded-zones', RewardedZoneController::class)->except(['create', 'show']);
+    Route::post('rewarded-zones/{rewarded_zone}/test', [RewardedZoneController::class, 'testFill'])->name('rewarded-zones.test');
     Route::post('rewarded-zones/{rewarded_zone}/secret', [RewardedZoneController::class, 'rotateSecret'])->name('rewarded-zones.secret');
     Route::post('rewarded-zones/{rewarded_zone}/sources', [RewardedSourceController::class, 'store'])->name('rewarded-sources.store');
     Route::put('rewarded-zones/{rewarded_zone}/sources/{source}', [RewardedSourceController::class, 'update'])->name('rewarded-sources.update');

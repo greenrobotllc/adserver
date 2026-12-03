@@ -6,22 +6,21 @@ use App\Enums\ProviderType;
 use App\Models\LibertyZone;
 use App\Models\LibertyZoneReport;
 use App\Models\NetworkRpm;
-use App\Services\Settings;
-use Illuminate\Support\Facades\Http;
+use App\Services\Rewarded\AdnetworkClient;
 use Illuminate\Support\Facades\Log;
 use League\Csv\Reader;
 use Throwable;
 
 /**
- * Pulls today's per-widget publisher report (CSV) from the Liberty ad
- * network: {ADNETWORK_URL}/api/publisher_reports.
+ * Pulls today's per-widget banner report (CSV) from the Liberty ad network
+ * over the shared connection (Liberty Network page): /api/publisher_reports.
  *
  * CSV columns: date, widget_id, widget_name, site_id, site_name, platform,
  * impressions, clicks, revenue.
  */
 class LibertyReporter
 {
-    public function __construct(private Settings $settings, private ReportWriter $writer) {}
+    public function __construct(private AdnetworkClient $network, private ReportWriter $writer) {}
 
     /**
      * @return list<string>
@@ -29,28 +28,12 @@ class LibertyReporter
     public function run(): array
     {
         $log = ['Liberty ad network:'];
-        $account = $this->settings->array(Settings::LIBERTY_ACCOUNT);
-        $userId = $account['liberty_id'] ?? null;
-        $key = $account['liberty_key'] ?? null;
-        $base = config('adserver.adnetwork_url');
-
-        if (! $userId || ! $key) {
-            return [...$log, 'Skipped: Liberty publisher ID/key not configured on the dashboard.'];
-        }
-        if (! $base) {
-            return [...$log, 'Skipped: ADNETWORK_URL is not configured.'];
+        if (! $this->network->configured()) {
+            return [...$log, 'Skipped: connect the network on the Liberty Network page.'];
         }
 
         try {
-            $response = Http::timeout(config('adserver.http_timeout'))
-                ->get($base.'/api/publisher_reports', [
-                    'user_id' => $userId,
-                    'publisher_api_key' => $key,
-                    'date' => now()->toDateString(),
-                ])
-                ->throw();
-
-            $csv = Reader::fromString($response->body());
+            $csv = Reader::fromString($this->network->bannerReportCsv(now()->toDateString()));
             $rows = iterator_to_array($csv->getRecords(), false);
         } catch (Throwable $e) {
             Log::error('Liberty report request failed', ['exception' => $e->getMessage()]);

@@ -4,6 +4,8 @@ namespace App\Services\Rewarded;
 
 use App\Services\Settings;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -11,8 +13,10 @@ use Throwable;
 /**
  * Server-to-server client for the Liberty ad network (PROTOCOL.md §8).
  *
- * Connection details come from the admin "Liberty network" settings page,
- * falling back to ADNETWORK_URL / ADNETWORK_API_KEY. ADNETWORK_INTERNAL_URL
+ * The one connection to the network, used for rewarded mediation, unit
+ * lists, rewarded stats and the banner RPM report. Details come from the
+ * admin "Liberty Network" page, falling back to ADNETWORK_URL /
+ * ADNETWORK_API_KEY (and to the key saved by older versions on the dashboard). ADNETWORK_INTERNAL_URL
  * (e.g. http://adnetwork:8080 inside the docker stack) skips the public
  * round trip; the network still builds its public URLs from its APP_URL.
  */
@@ -30,8 +34,9 @@ class AdnetworkClient
     public function apiKey(): ?string
     {
         $key = $this->settings->array(Settings::ADNETWORK_CONNECTION)['api_key'] ?? null;
+        $legacy = $this->settings->array(Settings::LIBERTY_ACCOUNT)['liberty_key'] ?? null;
 
-        return ($key ?: config('adserver.adnetwork_api_key')) ?: null;
+        return ($key ?: config('adserver.adnetwork_api_key') ?: $legacy) ?: null;
     }
 
     public function configured(): bool
@@ -90,6 +95,55 @@ class AdnetworkClient
         $response->throw();
 
         return array_values(array_filter((array) $response->json('units'), 'is_array'));
+    }
+
+    /**
+     * Connection health for the admin UI, cached for a minute.
+     *
+     * @return array{configured: bool, ok: bool, url: ?string, units: list<array<string, mixed>>, error: ?string}
+     */
+    public function status(bool $fresh = false): array
+    {
+        $base = ['configured' => $this->configured(), 'ok' => false, 'url' => $this->publicUrl(), 'units' => [], 'error' => null];
+        if (! $base['configured']) {
+            return $base;
+        }
+        $cacheKey = 'adnetwork.status.'.sha1($this->publicUrl().'|'.$this->apiKey());
+        if ($fresh) {
+            Cache::forget($cacheKey);
+        }
+
+        return Cache::remember($cacheKey, 60, function () use ($base) {
+            try {
+                return ['ok' => true, 'units' => $this->unitsQuick()] + $base;
+            } catch (Throwable $e) {
+                $message = $e instanceof RequestException && $e->response->status() === 401
+                    ? 'The network rejected the API key.'
+                    : 'Could not reach the network: '.$e->getMessage();
+
+                return ['error' => $message] + $base;
+            }
+        });
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function unitsQuick(): array
+    {
+        $response = $this->request(5)->get('/api/v1/publisher/units');
+        $response->throw();
+
+        return array_values(array_filter((array) $response->json('units'), 'is_array'));
+    }
+
+    /** The legacy per-widget banner report (CSV) for one day. */
+    public function bannerReportCsv(string $date): string
+    {
+        $response = $this->request((float) config('adserver.http_timeout', 30))
+            ->accept('text/csv')
+            ->get('/api/publisher_reports', ['date' => $date]);
+        $response->throw();
+
+        return $response->body();
     }
 
     /**

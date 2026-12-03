@@ -11,6 +11,9 @@ use App\Models\RewardedZone;
  */
 class Mediator
 {
+    /** The source that filled the last call to fill() (for the admin's test fill). */
+    public ?RewardedSource $lastSource = null;
+
     public function __construct(
         private readonly Waterfall $waterfall,
         private readonly AdnetworkClient $network,
@@ -23,6 +26,7 @@ class Mediator
      */
     public function fill(RewardedZone $zone, FillRequest $req): ?array
     {
+        $this->lastSource = null;
         $sources = $this->waterfall->order($zone, $zone->sources()->where('enabled', true)->get());
         $tried = $req->skip;
 
@@ -39,6 +43,7 @@ class Mediator
             };
 
             if ($result !== null) {
+                $this->lastSource = $source;
                 $this->stats->bump($zone->id, $source->id, 'requests');
                 $this->stats->bump($zone->id, $source->id, 'fills');
 

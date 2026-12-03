@@ -48,18 +48,41 @@
     </div>
     <div class="col-lg-4">
         <div class="card h-100">
-            <div class="card-header">Liberty ad network publisher API</div>
-            <form method="POST" action="{{ route('accounts.update', 'liberty') }}" class="card-body">
-                @csrf @method('PUT')
-                <label for="liberty_id" class="form-label">Publisher (user) ID</label>
-                <input type="text" name="liberty_id" id="liberty_id" class="form-control mb-2" value="{{ old('liberty_id', $libertyId) }}">
-                <label for="liberty_key" class="form-label">Publisher API key</label>
-                <input type="password" name="liberty_key" id="liberty_key" class="form-control mb-1" autocomplete="new-password"
-                       placeholder="{{ $libertyKeySet ? 'Saved - leave blank to keep' : '' }}">
-                <div class="form-text mb-3">Reports are pulled from <code>{{ config('adserver.adnetwork_url') ?? 'ADNETWORK_URL (not set)' }}</code>.</div>
-                <button type="submit" class="btn btn-primary">Save</button>
-            </form>
+            <div class="card-header d-flex justify-content-between align-items-center">
+                Liberty ad network
+                <a href="{{ route('liberty-network.edit') }}" class="small">Manage</a>
+            </div>
+            <div class="card-body">
+                @if (! $liberty['configured'])
+                    <p class="mb-2">Not connected.</p>
+                    <a href="{{ route('liberty-network.edit') }}" class="btn btn-primary btn-sm">Connect a network</a>
+                @elseif ($liberty['ok'])
+                    <p class="mb-1"><span class="badge text-bg-success">Connected</span> <code>{{ $liberty['url'] }}</code></p>
+                    <p class="small text-secondary mb-0">
+                        {{ collect($liberty['units'])->where('format', 'rewarded')->count() }} rewarded and
+                        {{ collect($liberty['units'])->where('format', 'banner')->count() }} banner unit(s).
+                        One key powers rewarded mediation, the unit lists and the hourly RPM import.
+                    </p>
+                @else
+                    <p class="mb-1"><span class="badge text-bg-danger">Connection problem</span> <code>{{ $liberty['url'] }}</code></p>
+                    <p class="small text-danger mb-0">{{ $liberty['error'] }}</p>
+                @endif
+            </div>
         </div>
+    </div>
+</div>
+
+@php($rs = $rewarded->stats)
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        Rewarded ads, last 7 days
+        <a href="{{ route('rewarded-zones.index') }}" class="small">{{ $rewarded->zones }} active zone(s)</a>
+    </div>
+    <div class="card-body row text-center g-3">
+        <div class="col"><div class="text-secondary small">Requests</div><div class="fs-4">{{ number_format((int) $rs->requests) }}</div></div>
+        <div class="col"><div class="text-secondary small">Fill rate</div><div class="fs-4">{{ $rs->requests > 0 ? round(100 * $rs->fills / $rs->requests).'%' : '–' }}</div></div>
+        <div class="col"><div class="text-secondary small">Completed views</div><div class="fs-4">{{ number_format((int) $rs->completions) }}</div></div>
+        <div class="col"><div class="text-secondary small">Network revenue</div><div class="fs-4">${{ number_format(((int) $rs->revenue) / 1_000_000, 2) }}</div></div>
     </div>
 </div>
 

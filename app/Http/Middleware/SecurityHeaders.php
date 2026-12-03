@@ -44,7 +44,9 @@ class SecurityHeaders
             "form-action 'self' https://accounts.google.com",
             "frame-ancestors 'self'",
             "object-src 'none'",
-            "img-src 'self' data:",
+            "img-src 'self' data: https:",
+            // Rewarded creative previews may come from the Liberty network's host.
+            "media-src 'self' https: http://localhost:* http://127.0.0.1:*",
         ];
 
         // Vite's dev server serves scripts/styles from another origin, so

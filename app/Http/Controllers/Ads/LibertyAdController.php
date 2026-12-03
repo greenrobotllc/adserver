@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Ads;
 
 use App\Enums\ProviderType;
 use App\Models\LibertyZone;
+use App\Services\Rewarded\AdnetworkClient;
 use Illuminate\Database\Eloquent\Model;
 
 class LibertyAdController extends ProviderAdController
@@ -26,12 +27,19 @@ class LibertyAdController extends ProviderAdController
         return [
             'name' => $validated['name'],
             'ad_unit_id' => $validated['ad_unit_id'],
-            'liberty_zone' => (string) ($validated['liberty_zone'] ?? ''),
+            // Default the reporting unit to the one imported for this widget.
+            'liberty_zone' => (string) ($validated['liberty_zone']
+                ?? LibertyZone::query()->where('unit_id', $validated['ad_unit_id'])->value('id') ?? ''),
         ];
     }
 
     protected function formData(): array
     {
-        return ['libertyUnits' => LibertyZone::query()->orderBy('name')->get()];
+        $status = app(AdnetworkClient::class)->status();
+
+        return [
+            'libertyUnits' => LibertyZone::query()->orderBy('name')->get(),
+            'networkBannerUnits' => collect($status['units'])->where('format', 'banner')->values()->all(),
+        ];
     }
 }
