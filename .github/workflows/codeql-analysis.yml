@@ -5,6 +5,14 @@ on:
     branches: [ "master" ]
   pull_request:
     branches: [ "master" ]
+  workflow_dispatch:
+    inputs:
+      js_category:
+        description: >-
+          Upload the JavaScript results under this category instead (e.g. /language:javascript,
+          the category used before 2026-12, so alerts for files deleted since then are closed).
+        required: false
+        default: ''
   schedule:
     - cron: '25 6 * * 6'
 
@@ -33,4 +41,4 @@ jobs:
           queries: security-extended
       - uses: github/codeql-action/analyze@v4
         with:
-          category: "/language:${{ matrix.language }}"
+          category: ${{ (matrix.language == 'javascript-typescript' && inputs.js_category) || format('/language:{0}', matrix.language) }}
