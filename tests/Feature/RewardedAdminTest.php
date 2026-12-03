@@ -51,6 +51,11 @@ class RewardedAdminTest extends TestCase
             'name' => 'Zone', 'reward_type' => 'coins', 'reward_amount' => 1, 'rewards_per_device_per_day' => 5,
             'callback_url' => 'http://insecure.example.com/cb',
         ])->assertSessionHasErrors('callback_url');
+
+        $this->post(route('rewarded-zones.store'), [
+            'name' => 'Zone', 'reward_type' => 'coins', 'reward_amount' => 1, 'rewards_per_device_per_day' => 5,
+            'callback_url' => 'https://169.254.169.254/latest/meta-data/',
+        ])->assertSessionHasErrors('callback_url');
     }
 
     #[Test]
