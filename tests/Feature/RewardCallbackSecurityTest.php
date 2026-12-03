@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendRewardCallback;
+use App\Support\PublicUrl;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -19,6 +20,22 @@ class RewardCallbackSecurityTest extends TestCase
             $job->assertFailed();
         }
 
+        Http::assertNothingSent();
+    }
+
+    public function test_dns_failures_are_retried_not_failed(): void
+    {
+        Http::fake();
+        PublicUrl::$resolver = fn () => [];
+
+        $job = (new SendRewardCallback(1, 'https://game.example.com/cb'))->withFakeQueueInteractions();
+        try {
+            $job->handle();
+            $this->fail('An unresolved host must throw so the queue retries it.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('will retry', $e->getMessage());
+        }
+        $job->assertNotFailed();
         Http::assertNothingSent();
     }
 

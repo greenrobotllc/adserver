@@ -16,37 +16,60 @@ final class PublicUrl
     /** @var (callable(string): list<string>)|null test seam: host => IPs */
     public static $resolver = null;
 
+    public const DISALLOWED = 'disallowed';
+
+    public const UNRESOLVED = 'unresolved';
+
     /**
-     * @return array{host: string, ip: string, port: int}|null null when the URL is not allowed
+     * @return array{host: string, ip: string, port: int, literal: bool}|null null when the URL is not allowed
      */
     public static function check(string $url, bool $allowPrivate = false): ?array
+    {
+        $result = self::inspect($url, $allowPrivate);
+
+        return is_array($result) ? $result : null;
+    }
+
+    /**
+     * Like check(), but says why a URL was refused: DISALLOWED (permanent: wrong
+     * scheme/port or a non-public address) or UNRESOLVED (DNS gave no answer,
+     * which may be temporary).
+     *
+     * @return array{host: string, ip: string, port: int, literal: bool}|string
+     */
+    public static function inspect(string $url, bool $allowPrivate = false): array|string
     {
         $parts = parse_url($url);
         if (! is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])
             || isset($parts['user']) || isset($parts['pass'])) {
-            return null;
+            return self::DISALLOWED;
         }
         $port = (int) ($parts['port'] ?? 443);
         if ($port !== 443) {
-            return null;
+            return self::DISALLOWED;
         }
 
         $host = strtolower(trim($parts['host'], '[]'));
-        if ($host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.internal')) {
-            return $allowPrivate ? ['host' => $host, 'ip' => '127.0.0.1', 'port' => $port] : null;
+        $literal = (bool) filter_var($host, FILTER_VALIDATE_IP);
+        $localName = $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.internal');
+        if ($localName && ! $allowPrivate) {
+            return self::DISALLOWED;
+        }
+        if ($host === 'localhost' || str_ends_with($host, '.localhost')) {
+            return ['host' => $host, 'ip' => '127.0.0.1', 'port' => $port, 'literal' => false];
         }
 
-        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : self::resolve($host);
+        $ips = $literal ? [$host] : self::resolve($host);
         if ($ips === []) {
-            return null;
+            return self::UNRESOLVED;
         }
         foreach ($ips as $ip) {
             if (! $allowPrivate && ! self::isPublicIp($ip)) {
-                return null;
+                return self::DISALLOWED;
             }
         }
 
-        return ['host' => $host, 'ip' => $ips[0], 'port' => $port];
+        return ['host' => $host, 'ip' => $ips[0], 'port' => $port, 'literal' => $literal];
     }
 
     public static function isPublicIp(string $ip): bool
@@ -65,7 +88,7 @@ final class PublicUrl
         // IPv6 unique-local, link-local, site-local, multicast, NAT64, documentation.
         foreach (['100.64.0.0/10', '192.0.0.0/24', '192.0.2.0/24', '198.18.0.0/15', '198.51.100.0/24',
             '203.0.113.0/24', '224.0.0.0/4', 'fc00::/7', 'fe80::/10', 'fec0::/10', 'ff00::/8',
-            '64:ff9b::/96', '2001:db8::/32', '::/128', '::1/128'] as $cidr) {
+            '64:ff9b::/96', '2001:db8::/32', '2001:2::/48', '100::/64', '::/128', '::1/128'] as $cidr) {
             if (self::inCidr($ip, $cidr)) {
                 return false;
             }
