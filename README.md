@@ -70,11 +70,18 @@ Then sign in at `https://your-host/login`.
 
 ### Try it locally with the network
 
-The fastest way to see everything working together is
-[ad-stack](https://github.com/greenrobotllc/ad-stack)'s `scripts/dev.sh`: with `adserver`, `adnetwork` and
-`ad-stack` checked out side by side, it starts both apps (network on :8001, adserver on :8002), seeds demo
-accounts, connects the adserver to the network and creates a rewarded zone whose waterfall is the network
-first and a house ad second. Sign in as `admin@example.com` / `password` and press *Request a test ad*.
+With [adnetwork](https://github.com/greenrobotllc/adnetwork) checked out next to this repository, one
+command starts both apps (network on :8001, adserver on :8002), seeds demo accounts, connects the adserver
+to the network and creates a rewarded zone that fills from the network first and a house ad second:
+
+```bash
+git clone https://github.com/greenrobotllc/adserver
+git clone https://github.com/greenrobotllc/adnetwork
+cd adserver && ./scripts/dev-with-network.sh    # fresh demo data each run; --keep to keep it
+```
+
+Sign in at http://127.0.0.1:8002/login as `admin@example.com` / `password` and press *Request a test ad*.
+Needs PHP 8.3+, Composer, Node and SQLite.
 
 ### Development
 
