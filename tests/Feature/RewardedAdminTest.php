@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Enums\RewardedSourceType;
+use App\Models\ProviderSetting;
+use App\Models\RewardedDailyStat;
 use App\Models\RewardedSource;
 use App\Models\RewardedZone;
 use App\Models\User;
+use App\Services\Rewarded\AdnetworkClient;
 use App\Services\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -117,21 +120,86 @@ class RewardedAdminTest extends TestCase
     #[Test]
     public function network_connection_is_saved_encrypted_and_tested(): void
     {
-        $key = 'lib_'.str_repeat('a', 40);
-        $this->put(route('liberty-network.update'), ['url' => 'https://network.test/', 'api_key' => $key])->assertSessionHasNoErrors();
+        Http::fake([
+            'network.test/api/v1/publisher/units' => Http::response(['units' => [
+                ['key' => 'ru_abcdefgh12', 'name' => 'Mac gold', 'format' => 'rewarded', 'site' => 'Pirates', 'platform' => 'macos', 'approved' => true],
+                ['key' => 'banner-uuid-1', 'name' => 'Footer', 'format' => 'banner', 'site' => 'Blog', 'platform' => 'web'],
+            ]]),
+            'network2.test/*' => Http::response(['message' => 'Unauthenticated.'], 401),
+        ]);
+        $key = 'lan_'.str_repeat('a', 40);
+
+        $this->put(route('liberty-network.update'), ['url' => 'https://network.test/', 'api_key' => $key])
+            ->assertSessionHasNoErrors()->assertSessionHas('status', 'Connected to the Liberty network.');
 
         $settings = app(Settings::class);
         $this->assertSame(['url' => 'https://network.test', 'api_key' => $key], $settings->array(Settings::ADNETWORK_CONNECTION));
-        $this->get(route('liberty-network.edit'))->assertOk()->assertDontSee($key);
+        $this->assertNotSame($key, ProviderSetting::query()->where('type', Settings::ADNETWORK_CONNECTION)->value('config'));
 
-        // Saving without a key keeps the old one.
-        $this->put(route('liberty-network.update'), ['url' => 'https://network2.test'])->assertSessionHasNoErrors();
+        // The page lists the units, never the key, and offers to add the rewarded one to a zone.
+        $zone = RewardedZone::factory()->create(['name' => 'Gold zone']);
+        $this->get(route('liberty-network.edit'))->assertOk()
+            ->assertSee('Connected')->assertSee('Mac gold')->assertSee('Footer')
+            ->assertSee(route('rewarded-sources.store', $zone), false)
+            ->assertDontSee($key);
+        $this->get(route('dashboard'))->assertOk()->assertSee('1 rewarded and')->assertDontSee($key);
+
+        // Saving without a key keeps the old one; a rejected key is reported.
+        $this->put(route('liberty-network.update'), ['url' => 'https://network2.test'])
+            ->assertSessionHasErrors(['connection' => 'Saved, but: The network rejected the API key.']);
         $this->assertSame($key, $settings->array(Settings::ADNETWORK_CONNECTION)['api_key']);
-
-        Http::fake(['network2.test/api/v1/publisher/units' => Http::sequence()
-            ->push(['units' => [['key' => 'ru_x', 'name' => 'U']]])
-            ->push(['message' => 'Unauthenticated.'], 401)]);
-        $this->post(route('liberty-network.test'))->assertSessionHas('status', 'Connected: the network lists 1 ad unit(s).');
         $this->post(route('liberty-network.test'))->assertSessionHasErrors('connection');
+    }
+
+    #[Test]
+    public function legacy_dashboard_liberty_key_still_connects(): void
+    {
+        app(Settings::class)->put(Settings::LIBERTY_ACCOUNT, ['liberty_id' => '7', 'liberty_key' => 'old-key']);
+        config(['adserver.adnetwork_url' => 'https://network.test']);
+
+        $this->assertTrue(app(AdnetworkClient::class)->configured());
+        $this->assertSame('old-key', app(AdnetworkClient::class)->apiKey());
+    }
+
+    #[Test]
+    public function banner_ad_form_offers_the_networks_banner_units(): void
+    {
+        app(Settings::class)->put(Settings::ADNETWORK_CONNECTION, ['url' => 'https://network.test', 'api_key' => str_repeat('k', 40)]);
+        Http::fake(['network.test/api/v1/publisher/units' => Http::response(['units' => [
+            ['key' => 'banner-uuid-1', 'name' => 'Footer', 'format' => 'banner', 'site' => 'Blog'],
+        ]])]);
+
+        $this->get(route('ads.liberty.index').'?unit=banner-uuid-1')->assertOk()
+            ->assertSee('<datalist id="liberty-banner-units">', false)
+            ->assertSee('value="banner-uuid-1"', false);
+    }
+
+    #[Test]
+    public function test_fill_reports_which_source_answered(): void
+    {
+        $zone = RewardedZone::factory()->create();
+        RewardedSource::factory()->for($zone, 'zone')->create(['name' => 'My trailer', 'headline' => 'Try Pirates']);
+
+        $this->post(route('rewarded-zones.test', $zone), ['platform' => 'macos'])->assertRedirect();
+        $this->get(route('rewarded-zones.edit', $zone))->assertOk()
+            ->assertSee('Filled')->assertSee('My trailer')->assertSee('Try Pirates');
+
+        $empty = RewardedZone::factory()->create();
+        $this->post(route('rewarded-zones.test', $empty))->assertRedirect();
+        $this->get(route('rewarded-zones.edit', $empty))->assertSee('No fill');
+    }
+
+    #[Test]
+    public function dashboard_shows_connection_problems_and_rewarded_totals(): void
+    {
+        app(Settings::class)->put(Settings::ADNETWORK_CONNECTION, ['url' => 'https://network.test', 'api_key' => str_repeat('k', 40)]);
+        Http::fake(['network.test/*' => Http::response(['message' => 'Unauthenticated.'], 401)]);
+        $zone = RewardedZone::factory()->create();
+        RewardedDailyStat::query()->create(['date' => now('UTC')->toDateString(), 'rewarded_zone_id' => $zone->id,
+            'rewarded_source_id' => 1, 'requests' => 10, 'fills' => 8, 'completions' => 6, 'revenue_micros' => 90_000]);
+
+        $this->get(route('dashboard'))->assertOk()
+            ->assertSee('Connection problem')->assertSee('The network rejected the API key.')
+            ->assertSee('80%')->assertSee('$0.09');
     }
 }

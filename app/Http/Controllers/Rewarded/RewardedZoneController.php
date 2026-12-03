@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\RewardedDailyStat;
 use App\Models\RewardedZone;
 use App\Services\Rewarded\AdnetworkClient;
+use App\Services\Rewarded\FillRequest;
+use App\Services\Rewarded\Mediator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -77,6 +79,27 @@ class RewardedZoneController extends Controller
         $rewardedZone->delete();
 
         return redirect()->route('rewarded-zones.index')->with('status', 'Rewarded zone deleted.');
+    }
+
+    /**
+     * Asks the zone's waterfall for an ad as a Mac game would and shows what
+     * filled. Counts as one request; nothing is billed (that needs a watched view).
+     */
+    public function testFill(Request $request, RewardedZone $rewardedZone, Mediator $mediator): RedirectResponse
+    {
+        $platform = $request->validate(['platform' => ['nullable', 'in:'.implode(',', FillRequest::PLATFORMS)]])['platform'] ?? 'macos';
+        $result = $mediator->fill($rewardedZone, new FillRequest(
+            deviceId: '00000000-0000-4000-8000-000000000000', platform: $platform,
+            osVersion: null, appVersion: null, sdkVersion: 'admin-test', userId: 'admin-test', customData: null,
+            networks: [], skip: [], ip: $request->ip(), userAgent: 'GreenRobot-Adserver admin test',
+        ));
+
+        return back()->with('testFill', [
+            'platform' => $platform,
+            'source' => $mediator->lastSource?->name,
+            'type' => $mediator->lastSource?->type->label(),
+            'ad' => $result['ad'] ?? null,
+        ]);
     }
 
     public function rotateSecret(RewardedZone $rewardedZone): RedirectResponse

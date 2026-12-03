@@ -3,7 +3,7 @@
 @section('content')
 @php($money = fn ($micros) => '$'.number_format(((int) $micros) / 1_000_000, 2))
 <div class="row g-4">
-    <div class="col-xl-7">
+    <div class="col-xxl-7">
         <div class="card">
             <div class="card-header">Zone settings</div>
             <form method="POST" action="{{ route('rewarded-zones.update', $zone) }}" class="card-body">
@@ -21,7 +21,7 @@
             </div>
         </div>
     </div>
-    <div class="col-xl-5">
+    <div class="col-xxl-5">
         <div class="card">
             <div class="card-header">Use it in a game</div>
             <div class="card-body">
@@ -47,6 +47,49 @@ const r = await ad.show(); if (r.rewarded) coins += r.reward.amount;</pre>
                 </details>
             </div>
         </div>
+    </div>
+</div>
+
+<div class="card mt-4">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>Test fill</span>
+        <form method="POST" action="{{ route('rewarded-zones.test', $zone) }}" class="d-flex gap-2">
+            @csrf
+            <select name="platform" class="form-select form-select-sm" aria-label="Platform">
+                @foreach (['macos' => 'macOS', 'catalyst' => 'Mac Catalyst', 'ios' => 'iOS', 'android' => 'Android', 'web' => 'Web'] as $value => $label)
+                    <option value="{{ $value }}" @selected((session('testFill.platform') ?? 'macos') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <button class="btn btn-sm btn-primary text-nowrap">Request a test ad</button>
+        </form>
+    </div>
+    <div class="card-body">
+        @if ($test = session('testFill'))
+            @if ($test['ad'])
+                <div class="row g-3 align-items-center">
+                    <div class="col-md-5">
+                        @if ($test['ad']['format'] === 'video')
+                            <video src="{{ $test['ad']['media_url'] }}" controls muted playsinline class="w-100 rounded bg-black" style="max-height: 220px"></video>
+                        @else
+                            <img src="{{ $test['ad']['media_url'] }}" alt="" class="w-100 rounded">
+                        @endif
+                    </div>
+                    <div class="col-md-7">
+                        <p class="mb-1"><span class="badge text-bg-success">Filled</span> by <strong>{{ $test['source'] }}</strong> <span class="text-secondary">({{ $test['type'] }})</span></p>
+                        <p class="mb-1">{{ $test['ad']['headline'] ?? '' }} <span class="text-secondary small">{{ $test['ad']['advertiser'] ?? '' }}</span></p>
+                        <p class="small text-secondary mb-0">
+                            {{ $test['ad']['duration_seconds'] }}s, reward after {{ $test['ad']['min_view_seconds'] }}s ·
+                            {{ $test['ad']['reward']['amount'] }} {{ $test['ad']['reward']['type'] }} ·
+                            tracking on <code>{{ parse_url($test['ad']['complete_url'], PHP_URL_HOST) }}</code>
+                        </p>
+                    </div>
+                </div>
+            @else
+                <p class="mb-0"><span class="badge text-bg-secondary">No fill</span> No source had an ad for {{ $test['platform'] }}. Check that sources are enabled, the network's sites are approved and its campaigns are funded.</p>
+            @endif
+        @else
+            <p class="small text-secondary mb-0">Asks this zone for an ad as a game would and shows which source answered. It counts as one request in the stats; nothing is billed unless an ad is watched.</p>
+        @endif
     </div>
 </div>
 
