@@ -26,3 +26,8 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # Node majors alternate between LTS (even) and short-lived (odd) releases:
+      # move between LTS versions by hand.
+      - dependency-name: node
+        update-types: [ version-update:semver-major ]

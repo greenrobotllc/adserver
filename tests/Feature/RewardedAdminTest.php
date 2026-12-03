@@ -145,7 +145,8 @@ class RewardedAdminTest extends TestCase
         $zone = RewardedZone::factory()->create(['name' => 'Gold zone']);
         $this->get(route('liberty-network.edit'))->assertOk()
             ->assertSee('Connected')->assertSee('Mac gold')->assertSee('Footer')
-            ->assertSee(route('rewarded-sources.store', $zone), false)
+            ->assertSee('data-form-action="'.url('rewarded-zones/__ID__/sources').'"', false)
+            ->assertSee('<option value="'.$zone->id.'">Gold zone</option>', false)
             ->assertDontSee($key);
         $this->get(route('dashboard'))->assertOk()->assertSee('1 rewarded and')->assertDontSee($key);
 

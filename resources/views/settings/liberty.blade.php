@@ -85,10 +85,11 @@
                                     <input type="hidden" name="priority" value="10">
                                     <input type="hidden" name="weight" value="1">
                                     <input type="hidden" name="enabled" value="1">
-                                    <select class="form-select form-select-sm" aria-label="Rewarded zone" data-form-action required>
+                                    <select class="form-select form-select-sm" aria-label="Rewarded zone" required
+                                            data-form-action="{{ str_replace('/0/', '/__ID__/', route('rewarded-sources.store', 0)) }}">
                                         <option value="">Add to zone…</option>
                                         @foreach ($zones as $zone)
-                                            <option value="{{ route('rewarded-sources.store', $zone) }}">{{ $zone->name }}</option>
+                                            <option value="{{ $zone->id }}">{{ $zone->name }}</option>
                                         @endforeach
                                     </select>
                                     <button class="btn btn-sm btn-outline-primary">Add</button>

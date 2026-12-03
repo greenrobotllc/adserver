@@ -27,11 +27,13 @@ document.addEventListener('submit', (event) => {
     }
 });
 
-// A <select data-form-action> sets its form's action (e.g. "add this unit to zone X").
+// <select data-form-action="/path/__ID__/x"> with numeric option values sets its form's
+// action from that fixed template (e.g. "add this unit to zone 3"). Only digits are accepted.
 document.addEventListener('change', (event) => {
-    if (event.target.matches?.('select[data-form-action]')) {
-        event.target.form.action = event.target.value;
-    }
+    const select = event.target;
+    if (!select.matches?.('select[data-form-action]')) return;
+    const id = select.value;
+    select.form.action = /^[0-9]+$/.test(id) ? select.dataset.formAction.replace('__ID__', id) : '';
 });
 
 // Copy buttons: <button data-copy-target="#id">
