@@ -106,11 +106,12 @@ const r = await ad.show(); if (r.rewarded) coins += r.reward.amount;</pre>
                 <td>{{ $source->priority }}</td>
                 <td>{{ $source->name }} @unless ($source->enabled)<span class="badge text-bg-secondary">off</span>@endunless</td>
                 <td>{{ $source->type->label() }}</td>
-                <td class="text-end">{{ number_format((int) ($s->fills ?? 0)) }}</td>
+                <td class="text-end">{{ number_format((int) ($s->fills ?? 0)) }}@if (($s->exchange_fills ?? 0) > 0)<br><small class="text-secondary">{{ number_format((int) $s->exchange_fills) }} exchange</small>@endif</td>
                 <td class="text-end">{{ number_format((int) ($s->completions ?? 0)) }}</td>
                 <td class="text-end">{{ number_format((int) ($s->clicks ?? 0)) }}</td>
-                <td class="text-end">{{ $money($s->revenue ?? 0) }}</td>
-                <td class="text-end">{{ ($s->fills ?? 0) > 0 ? $money(intdiv((int) $s->revenue * 1000, (int) $s->fills)) : '–' }}</td>
+                @php($paidFills = (int) ($s->fills ?? 0) - (int) ($s->exchange_fills ?? 0))
+                <td class="text-end">{{ $money($s->revenue ?? 0) }}@if (($s->credits ?? 0) > 0)<br><small class="text-secondary">+{{ rtrim(rtrim(number_format($s->credits / 1_000_000, 2), '0'), '.') }} credits</small>@endif</td>
+                <td class="text-end">{{ $paidFills > 0 ? $money(intdiv((int) $s->revenue * 1000, $paidFills)) : '–' }}</td>
                 <td class="text-end text-nowrap">
                     <form method="POST" action="{{ route('rewarded-sources.destroy', [$zone, $source]) }}" class="d-inline" data-confirm="Remove this source?">
                         @csrf @method('DELETE')

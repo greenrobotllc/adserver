@@ -54,6 +54,7 @@ class RewardedSourceController extends Controller
         $rules += match ($type) {
             RewardedSourceType::Liberty => [
                 'network_unit_key' => ['required', 'string', 'regex:/^ru_[a-z0-9]{8,40}$/'],
+                'allow_exchange' => ['sometimes', 'boolean'],
             ],
             RewardedSourceType::Client => [
                 'client_network' => ['required', 'string', 'regex:/^[a-z0-9_]{2,40}$/'],
@@ -79,6 +80,8 @@ class RewardedSourceController extends Controller
 
         $data = $request->validate($rules);
         $data['enabled'] = $request->boolean('enabled');
+        // Unticked = paid ads only from the network. Other source types ignore it.
+        $data['allow_exchange'] = $type !== RewardedSourceType::Liberty || $request->boolean('allow_exchange');
         // A source keeps only its own type's identity: e.g. an AdMob source turned
         // into a house ad must release its AdMob unit.
         if ($type !== RewardedSourceType::Client) {

@@ -98,6 +98,7 @@
                                     <input type="hidden" name="priority" value="10">
                                     <input type="hidden" name="weight" value="1">
                                     <input type="hidden" name="enabled" value="1">
+                                    <input type="hidden" name="allow_exchange" value="1">
                                     <select class="form-select form-select-sm" aria-label="Rewarded zone" required
                                             data-form-action="{{ str_replace('/0/', '/__ID__/', route('rewarded-sources.store', 0)) }}">
                                         <option value="">Add to zone…</option>

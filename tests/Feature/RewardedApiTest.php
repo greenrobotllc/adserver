@@ -6,6 +6,7 @@ use App\Jobs\SendRewardCallback;
 use App\Models\RewardedDailyStat;
 use App\Models\RewardedSource;
 use App\Models\RewardedZone;
+use App\Services\Rewarded\RewardedStats;
 use App\Services\Rewarded\RewardSigner;
 use App\Services\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -240,6 +241,37 @@ class RewardedApiTest extends TestCase
     }
 
     #[Test]
+    public function exchange_fills_are_counted_apart_and_left_out_of_ecpm(): void
+    {
+        $this->connectNetwork();
+        Http::fake(['network.test/api/v1/mediation/rewarded/*' => Http::response(['source' => 'server', 'ad' => $this->networkAd() + ['exchange' => true]])]);
+        $zone = RewardedZone::factory()->create();
+        $source = RewardedSource::factory()->for($zone, 'zone')->liberty('ru_abcdefgh12')->create();
+
+        $this->getJson($this->adUrl($zone))->assertOk()->assertJsonPath('ad.exchange', true);
+        Http::assertSent(fn (HttpRequest $r) => $r['exchange'] === true);
+
+        $stat = RewardedDailyStat::query()->where('rewarded_source_id', $source->id)->sole();
+        $this->assertSame([1, 1], [$stat->fills, (int) $stat->exchange_fills]);
+
+        // 1000 paid fills earning $10, plus 3000 exchange fills earning nothing: eCPM stays $10.
+        $stat->update(['fills' => 4000, 'exchange_fills' => 3000, 'revenue_micros' => 10_000_000]);
+        $this->assertSame(10_000_000, app(RewardedStats::class)->ecpmBySource($zone->id)[$source->id]);
+    }
+
+    #[Test]
+    public function a_liberty_source_can_refuse_exchange_ads(): void
+    {
+        $this->connectNetwork();
+        Http::fake(['network.test/api/v1/mediation/rewarded/*' => Http::response(null, 204)]);
+        $zone = RewardedZone::factory()->create();
+        RewardedSource::factory()->for($zone, 'zone')->liberty('ru_abcdefgh12')->create(['allow_exchange' => false]);
+
+        $this->getJson($this->adUrl($zone))->assertNoContent();
+        Http::assertSent(fn (HttpRequest $r) => $r['exchange'] === false);
+    }
+
+    #[Test]
     public function preflight_allows_json_posts_from_any_origin(): void
     {
         $this->call('OPTIONS', '/api/v1/rewarded/i/abc/complete', server: ['HTTP_ORIGIN' => 'capacitor://localhost'])
@@ -255,14 +287,14 @@ class RewardedApiTest extends TestCase
         $zone = RewardedZone::factory()->create();
         $source = RewardedSource::factory()->for($zone, 'zone')->liberty('ru_abcdefgh12')->create();
         Http::fake(['network.test/api/v1/publisher/report*' => Http::response(['units' => [
-            ['key' => 'ru_abcdefgh12', 'starts' => 90, 'completions' => 80, 'clicks' => 4, 'revenue_micros' => 1_200_000],
+            ['key' => 'ru_abcdefgh12', 'starts' => 90, 'completions' => 80, 'clicks' => 4, 'revenue_micros' => 1_200_000, 'credits_earned_micros' => 4_000_000],
             ['key' => 'ru_someoneelse1', 'completions' => 5],
         ]])]);
 
         $this->artisan('adserver:sync-rewarded', ['--date' => '2026-12-01'])->assertSuccessful();
 
         $stat = RewardedDailyStat::query()->where('rewarded_source_id', $source->id)->first();
-        $this->assertSame([80, 1_200_000], [$stat->completions, $stat->revenue_micros]);
+        $this->assertSame([80, 1_200_000, 4_000_000], [$stat->completions, $stat->revenue_micros, (int) $stat->credits_earned_micros]);
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'date=2026-12-01'));
     }
 }
