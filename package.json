@@ -13,6 +13,6 @@
     "dependencies": {
         "@popperjs/core": "^2.11.8",
         "bootstrap": "^5.3.9",
-        "chart.js": "^4.6.2"
+        "chart.js": "^4.6.3"
     }
 }
